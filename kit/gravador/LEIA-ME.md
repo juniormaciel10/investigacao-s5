@@ -50,7 +50,7 @@ console.log(gravador.contagem()); // pedidos recebidos até agora
 await gravador.fechar();
 ```
 
-`iniciarGravador({ destino, pasta, porta = 0, opcoesTls, ritmo, destinoSeguinte })` devolve `{ porta, url, contagem(), fase, pedidosAntesDaTroca, fechar() }`. `ritmo` é opcional e está descrito em "Limite de tokens por minuto". `destinoSeguinte`, `fase` e `pedidosAntesDaTroca` estão em "Troca de destino". `opcoesTls` é opcional e vai para a conexão `https` com o destino; serve para confiar no certificado de um servidor local de teste (`{ ca: certificado }`). A conferência do certificado nunca é desligada pelo gravador.
+`iniciarGravador({ destino, pasta, porta = 0, opcoesTls, ritmo, destinoSeguinte, avisos })` devolve `{ porta, url, contagem(), fase, pedidosAntesDaTroca, fechar() }`. `ritmo` é opcional e está descrito em "Limite de tokens por minuto". `destinoSeguinte`, `fase` e `pedidosAntesDaTroca` estão em "Troca de destino". `avisos` está em "Avisos". `opcoesTls` é opcional e vai para a conexão `https` com o destino; serve para confiar no certificado de um servidor local de teste (`{ ca: certificado }`). A conferência do certificado nunca é desligada pelo gravador.
 
 O gravador escuta só em `127.0.0.1`.
 
@@ -140,13 +140,33 @@ const gravador = await iniciarGravador({
 - O sinal é o cabeçalho `x-kit-fim-do-prefixo` numa resposta do primeiro destino, com qualquer valor e qualquer status. O servidor falso manda esse cabeçalho quando o roteiro tem `prefixo` (`servidor-falso/LEIA-ME.md`).
 - A resposta que trouxe o sinal não chega ao cliente e não é gravada. O gravador reenvia o mesmo pedido ao destino seguinte, com o mesmo método, o mesmo caminho, os mesmos cabeçalhos e o mesmo corpo, e entrega ao cliente a resposta nova, pedaço a pedaço se ela vier em fluxo. O caminho do pedido é acrescentado ao caminho de cada destino.
 - A troca acontece uma vez. Dali em diante todos os pedidos vão ao destino seguinte, e o cabeçalho do sinal, se vier dele, passa adiante como qualquer outro.
-- O cabeçalho de autorização do cliente vai aos dois destinos. O servidor falso do kit não confere nem guarda a chave.
+- O cabeçalho de autorização do cliente vai aos dois destinos. O servidor falso do kit não confere nem guarda a chave. Por isso, com `destinoSeguinte`, um primeiro destino em `http` tem de ser desta máquina (`127.0.0.1`, `localhost` ou `[::1]`); com outro endereço o gravador não sobe.
 - Se o destino seguinte falhar no pedido da troca, o erro chega ao cliente como qualquer erro de destino, e a troca continua valendo.
 - Com `ritmo`, o pedido da troca conta uma vez só.
 - Cada arquivo gravado ganha `fase`. O do pedido da troca tem `fase: 2`, `trocaDeDestino: true` e só a resposta do destino novo.
 - `gravador.fase` vale 1 antes da troca e 2 depois. `gravador.pedidosAntesDaTroca` diz quantos pedidos tiveram a resposta do primeiro destino entregue ao cliente; fica `null` enquanto a troca não aconteceu.
 
 Sem `destinoSeguinte` nada muda: os arquivos não ganham campo, `gravador.fase` fica em 1 e uma resposta com o cabeçalho do sinal passa ao cliente como veio.
+
+## Avisos
+
+Quem sobe o gravador dentro de um programa pode pedir para ser avisado, no mesmo processo, de dois momentos:
+
+```js
+const gravador = await iniciarGravador({
+  destino, destinoSeguinte, pasta,
+  avisos: {
+    aoTrocar: ({ n }) => { /* o pedido n provocou a troca de destino */ },
+    aoGravar: ({ n, fase, status, erro }) => { /* o arquivo do pedido n está no disco */ },
+  },
+});
+```
+
+- `aoTrocar` é chamado uma vez, na troca de destino, antes de o pedido ser reenviado ao destino seguinte.
+- `aoGravar` é chamado depois de cada arquivo gravado, antes de o cliente ver o fim da resposta.
+- As duas funções rodam dentro do repasse: têm de ser rápidas e não podem esperar nada. Um erro dentro delas vai para a saída de erro e o repasse segue.
+
+A bancada usa os avisos para ligar a extensão de retomada do Pi na troca e para saber em que passo da tarefa cada resposta chegou (`bancada/LEIA-ME.md`, "Retomada"). Sem `avisos`, nada muda.
 
 ## Segredos
 

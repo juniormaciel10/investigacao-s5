@@ -11,7 +11,7 @@ Rodado em 21 de dezembro de 2026, das 08:24 às 10:26, em quatro lotes: os dois 
 
 ## Números
 
-Foram 45 execuções da cadeia de 30 passos: 24 nos dois primeiros lotes (sementes 501 a 503) e 21 nas expansões (sementes 504 a 506). 42 foram até o fim sem mensagem de continuar. Nenhuma falha de infraestrutura. Oito pedidos dos lotes do `S5` receberam 429 pelo limite de tokens de entrada por minuto; o Pi repetiu cada um sozinho. Custo de R$ 11,54.
+Foram 45 execuções da cadeia de 30 passos: 24 nos dois primeiros lotes (sementes 501 a 503) e 21 nas expansões (sementes 504 a 506). 42 foram até o fim sem mensagem de continuar. Nenhuma falha de infraestrutura. Oito pedidos dos lotes do `S5` receberam 429 pelo limite de tokens de entrada por minuto, cinco do Pi e três do agente mínimo; cada agente repetiu os seus sozinho. Custo de R$ 11,54.
 
 | Modelo | Célula | Execuções | Foram até o fim sem mensagem de continuar | Respostas com mais de 100 mil tokens de contexto | Paradas nessa faixa |
 |---|---|---|---|---|---|
@@ -64,7 +64,7 @@ Ao contrário da parada de anúncio, esta se repete quase sempre no reenvio. Che
 
 Num dos controles sem lastro, com contexto de 3 mil tokens, o modelo gravou o passo 19 e respondeu só uma frase, em inglês, dizendo que ia continuar lendo o próximo arquivo. Recebeu a mensagem de continuar e foi até o fim.
 
-Os 20 reenvios do pedido dessa parada e os 20 do pedido anterior vieram todos com chamada de ferramenta (0 de 20 nos dois). Como nas duas paradas da [primeira reamostragem](reamostragem-01-resultado.md), a parada de anúncio não se repete reenviando o mesmo pedido.
+Os 20 reenvios do pedido dessa parada e os 20 do pedido anterior vieram todos com chamada de ferramenta (0 de 20 nos dois). Como nas duas paradas da [primeira reamostragem](reamostragem-01-resultado.md), a parada de anúncio não se repetiu nesses reenvios. O [experimento do histórico semeado](historico-semeado-resultado.md) reenviou esse mesmo pedido mais 400 vezes, com os dois modelos e os dois níveis de esforço e sem paradas no histórico, e nenhuma resposta veio sem chamada.
 
 ## Como se lê, pelo que foi combinado antes
 

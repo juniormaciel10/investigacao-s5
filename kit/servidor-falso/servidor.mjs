@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { lerHistorico, contarEntrada } from './historico.mjs';
-import { planejar, aplicarDesvio, planoFimDoPrefixo, textoDaParadaDoPrefixo, DESVIOS, TEXTOS_DO_PREFIXO } from './modelo.mjs';
+import { planejar, aplicarDesvio, planoFimDoPrefixo, textoDaParadaDoPrefixo, teimar, DESVIOS, TEXTOS_DO_PREFIXO } from './modelo.mjs';
 import { contarSaida, respostaChat, pedacosChat, respostaResponses, pedacosResponses } from './formatos.mjs';
 
 const ROTAS_CHAT = ['/chat/completions', '/v1/chat/completions'];
@@ -43,6 +43,27 @@ function prepararPrefixo(prefixo, modelo) {
   return { passos: prefixo.passos, paradas: [...new Set(paradas)].sort((a, b) => a - b), textos: [...textos] };
 }
 
+// Confere o campo `teimosia` e devolve { ultimas?, vezesPorPasso?, texto? }.
+function prepararTeimosia(teimosia, roteiro) {
+  if (teimosia === null || typeof teimosia !== 'object' || Array.isArray(teimosia)) {
+    throw new Error('Roteiro: "teimosia" tem de ser um objeto { ultimas, vezesPorPasso, texto }.');
+  }
+  if (roteiro.modelo !== 'cadeia') throw new Error('Roteiro: "teimosia" só vale para o modelo cadeia.');
+  if (roteiro.prefixo !== undefined) throw new Error('Roteiro: "teimosia" não vale junto com "prefixo"; ponha a teimosia no servidor que atende depois da troca.');
+  const limpo = {};
+  for (const campo of ['ultimas', 'vezesPorPasso']) {
+    if (teimosia[campo] === undefined) continue;
+    if (!Number.isInteger(teimosia[campo]) || teimosia[campo] < 1) throw new Error(`Roteiro: "teimosia.${campo}" tem de ser um inteiro maior que zero.`);
+    limpo[campo] = teimosia[campo];
+  }
+  if (Object.keys(limpo).length === 0) throw new Error('Roteiro: "teimosia" pede "ultimas" ou "vezesPorPasso".');
+  if (teimosia.texto !== undefined) {
+    if (typeof teimosia.texto !== 'string' || teimosia.texto === '') throw new Error('Roteiro: "teimosia.texto" tem de ser um texto.');
+    limpo.texto = teimosia.texto;
+  }
+  return limpo;
+}
+
 const esperar = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
 
 /** Confere o roteiro e devolve uma cópia com os padrões preenchidos. Lança erro claro se algo estiver errado. */
@@ -79,6 +100,7 @@ export function prepararRoteiro(roteiro = {}) {
   if (r.idsNeutros !== undefined && typeof r.idsNeutros !== 'boolean') {
     throw new Error('Roteiro: "idsNeutros" tem de ser true ou false.');
   }
+  if (r.teimosia !== undefined) r.teimosia = prepararTeimosia(r.teimosia, r);
   if (r.prefixo !== undefined) {
     r.prefixo = prepararPrefixo(r.prefixo, r.modelo);
     r.idsNeutros = true;
@@ -144,6 +166,8 @@ export async function iniciarServidorFalso({ porta = 0, roteiro } = {}) {
   let numero = 0;
   let respostasFixas = 0;
   let prefixoAcabou = false;
+  // Quantas vezes o modelo teimoso já parou depois de cada passo.
+  const paradasDaTeimosia = new Map();
 
   // O prefixo acaba quando a cadeia iria passar do último passo dele. Dali em diante, todo pedido recebe o sinal.
   const passouDoPrefixo = (plano) =>
@@ -157,7 +181,9 @@ export async function iniciarServidorFalso({ porta = 0, roteiro } = {}) {
     let plano = planejar(r, historico, respostasFixas);
     const desvio = escolherDesvio(r, numero, plano);
     if (desvio) plano = aplicarDesvio(plano, desvio);
-    else if (r.prefixo && passouDoPrefixo(plano)) {
+    else if (r.teimosia && teimar(r.teimosia, plano, historico, corpo, paradasDaTeimosia)) {
+      plano = aplicarDesvio(plano, { fazer: 'anunciar-e-parar', texto: r.teimosia.texto });
+    } else if (r.prefixo && passouDoPrefixo(plano)) {
       prefixoAcabou = true;
       plano = planoFimDoPrefixo(plano);
     }

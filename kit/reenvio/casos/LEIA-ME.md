@@ -54,7 +54,7 @@ node reenvio/neutralizar.mjs --entrada semeado.json --saida p2-oito-ciclos.json 
 
 O caso `p2-dezoito-so-continuar.json` usa `--modo continuar`. Os casos sem ciclos passam pelo `semear.mjs` sem `--ciclos`, o que não muda o corpo. Antes da troca de caminhos, cada corpo semeado é igual, byte a byte, ao que foi usado nas medidas do experimento.
 
-O corpo é o que o Pi 1.8.0 mandou: a mensagem de sistema dele, as seis ferramentas do perfil limpo da bancada e a conversa da tarefa. Todo o conteúdo da tarefa é gerado pela bancada, e os textos das paradas foram escritos para o experimento.
+O corpo é o que o Pi 1.8.0 mandou: a mensagem de sistema dele, as seis ferramentas do perfil limpo da bancada e a conversa da tarefa. Todo o conteúdo da tarefa é gerado pela bancada, e os textos das paradas foram escritos para o experimento. Nos dois casos do P1, a conversa traz também as frases que o modelo escreveu antes das chamadas na execução gravada.
 
 ## Formato do arquivo
 

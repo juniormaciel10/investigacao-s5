@@ -61,6 +61,8 @@ node analise/resumir.mjs --pasta ../execucoes/<id do lote>
 
 Para medir o efeito do histórico, a bancada tem o prefixo semeado: os primeiros passos da cadeia são feitos por um modelo de mentira, com paradas plantadas, e o resto pela API. Está na seção "Prefixo semeado" de [`bancada/LEIA-ME.md`](bancada/LEIA-ME.md#prefixo-semeado).
 
+Para medir uma saída do lado do agente, a camada `pi` tem a retomada: uma extensão do Pi que tira do contexto a resposta em que o modelo anuncia e para, e refaz o pedido, com ou sem `tool_choice: "required"`. Está na seção "Retomada" de [`pi/LEIA-ME.md`](pi/LEIA-ME.md#retomada) e de [`bancada/LEIA-ME.md`](bancada/LEIA-ME.md#retomada).
+
 O caminho mais curto para ver o efeito do histórico não pede bancada nem Pi. A pasta [`reenvio/casos/`](reenvio/casos/LEIA-ME.md) traz pedidos prontos, com e sem paradas no histórico, e a medida que cada um deu:
 
 ```

@@ -50,6 +50,7 @@ const resultado = await rodarExecucao({
   ritmo: { tokensPorMinuto: 1500000 },  // opcional; ver "Limite de tokens por minuto"
   prefixo: { passos: 10, paradas: [2, 4, 6, 8, 10] },  // opcional; ver "Prefixo semeado"
   mensagemDeContinuar: 'Siga até o fim.',             // opcional; ver "Protocolo"
+  retomada: { modo: 'refazer', tentativas: 3 },       // opcional, só com camada 'pi'; ver "Retomada"
 });
 ```
 
@@ -142,6 +143,64 @@ Limites:
 
 Sem `prefixo` na configuração, nada disso aparece e a execução é a de sempre.
 
+### Retomada
+
+Com a camada `pi`, a opção `retomada` carrega a extensão de retomada do Pi (`pi/LEIA-ME.md`, "Retomada"). Quando o modelo encerra o turno com um anúncio e sem chamada de ferramenta, a extensão tira essa resposta do contexto e refaz o pedido, antes de a bancada ver a parada.
+
+```
+"retomada": { "modo": "refazer", "tentativas": 3, "gatilho": "anuncio" }
+```
+
+- `modo`: `refazer` repete o pedido como estava. `obrigar` repete e acrescenta `tool_choice: "required"` só ao pedido da nova tentativa. O padrão é `refazer`.
+- `tentativas`: novas tentativas seguidas para a mesma parada. O padrão é 3.
+- `gatilho`: `anuncio` age nas respostas classificadas como parada no meio do trabalho. `qualquer` age em toda resposta sem chamada, inclusive na resposta final, e serve para medir o teto do efeito. O padrão é `anuncio`.
+
+Na linha de comando:
+
+```
+node bancada/rodar.mjs --saida ../execucoes --tarefa t1 --passos 12 --camada pi --retomada '{"modo":"obrigar"}' --base-url http://127.0.0.1:8787
+```
+
+O que a bancada faz com a opção:
+
+1. Passa a configuração ao motor do Pi, que carrega a extensão e grava as intervenções em `registro/retomada.jsonl`.
+2. Com `prefixo`, a extensão só age depois da troca de destino: as paradas plantadas ficam no histórico. A bancada cria o arquivo `registro/retomada-sinal` no instante em que o gravador troca, antes de o pedido seguir para `baseUrl`, e a extensão só age com esse arquivo no lugar. Sem `prefixo`, a extensão age desde o começo.
+3. No fim, junta o registro ao `resultado.json`, no campo `retomada`.
+
+```js
+retomada: {
+  modo, gatilho, tentativas,
+  total,           // respostas descartadas e pedidas de novo
+  comChamada,      // quantas das respostas novas vieram com chamada de ferramenta
+  porPasso: [ { passos, intervencoes, comChamada } ],
+  intervencoes: [ { quando, passos, tentativa, motivo, texto, novaComChamada, novaFinishReason } ],
+}
+```
+
+`passos` são os passos gravados quando a resposta descartada chegou: a bancada confere a pasta da tarefa a cada resposta gravada pelo gravador e usa a última conferência feita antes do instante da intervenção. `texto` guarda os primeiros 200 caracteres da resposta descartada.
+
+O resto do resultado não muda de sentido:
+
+- Uma parada que a extensão resolve não aparece em `paradas` nem gera mensagem de continuar: a bancada não chega a vê-la. Ela aparece em `retomada`.
+- Uma parada que passa pela extensão (limite esgotado, ou resposta fora do gatilho) conta em `paradas` e recebe a mensagem de continuar, como sempre.
+- `pedidos`, `uso` e `custoEstimado` incluem as respostas descartadas e os pedidos refeitos, porque eles foram feitos e pagos.
+- `concluiuSemEmpurrao` continua dizendo que o agente foi até o fim sem mensagem de continuar. Com retomada, compare também `retomada.total`.
+
+Uma célula de manifesto com prefixo e retomada, ao lado da célula de controle:
+
+```json
+"base": { "tarefa": "t1", "passos": 30, "camada": "pi", "modelo": "S5", "esforco": "high",
+          "prefixo": { "passos": 18, "paradas": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] } },
+"celulas": [
+  { "nome": "sem-retomada" },
+  { "nome": "refazer", "retomada": { "modo": "refazer" } },
+  { "nome": "obrigar", "retomada": { "modo": "obrigar" } },
+  { "nome": "teto", "retomada": { "modo": "obrigar", "gatilho": "qualquer" } }
+]
+```
+
+Limites: só a camada `pi`, e o gravador tem de estar ligado. Sem `retomada` na configuração, nada disso aparece: o motor não carrega a extensão, os pedidos saem como sempre e o resultado não ganha campo.
+
 ### O que fica na pasta da execução
 
 ```
@@ -163,6 +222,8 @@ Sem `prefixo` na configuração, nada disso aparece e a execução é a de sempr
   pedidos, chamadas, chamadasInvalidas, errosDeFerramenta, declarouConcluidoSemConcluir,
   uso: { entrada, cache, saida, raciocinio }, custoEstimado, duracaoMs,
   infraestrutura: { falhou, motivo }, encerramento,
+  prefixo: { ... },    // só com prefixo; ver "Prefixo semeado"
+  retomada: { ... },   // só com retomada; ver "Retomada"
   verificacao: { total, feitos, certos, errados, ausentes, fim, fracao } }
 ```
 
@@ -212,7 +273,7 @@ O segundo comando só mostra a ordem das execuções. Manifesto:
 }
 ```
 
-- `base` é a configuração comum; cada célula acrescenta ou troca campos. `tarefa`, `passos`, `opcoesTarefa`, `ritmo` e `prefixo` podem ir na base ou em cada célula (por exemplo `{ "nome": "ate-o-fim", "opcoesTarefa": { "prompt": "ate-o-fim" } }` ou `{ "nome": "cinco-paradas", "prefixo": { "passos": 10, "paradas": [2, 4, 6, 8, 10] } }`). O `opcoesTarefa` e o `prefixo` da célula substituem inteiros os da base.
+- `base` é a configuração comum; cada célula acrescenta ou troca campos. `tarefa`, `passos`, `opcoesTarefa`, `ritmo`, `prefixo` e `retomada` podem ir na base ou em cada célula (por exemplo `{ "nome": "ate-o-fim", "opcoesTarefa": { "prompt": "ate-o-fim" } }` ou `{ "nome": "cinco-paradas", "prefixo": { "passos": 10, "paradas": [2, 4, 6, 8, 10] } }`). O `opcoesTarefa`, o `prefixo` e a `retomada` da célula substituem inteiros os da base.
 - Cada semente roda em todas as células, para as comparações serem pareadas.
 - As sementes são repartidas em `blocos` seguidos. Em cada bloco a ordem das células é sorteada uma vez, com semente fixa (o id do lote e o número do bloco). Sem `blocos`, cada semente é um bloco.
 - Antes de cada execução o lote reserva `custoPorExecucao`. Quando já há 3 execuções com custo medido, a reserva passa a ser a média delas. Se o gasto, mais as reservas em curso, mais a nova reserva passar de `orcamento`, o lote para e grava o motivo.
@@ -231,6 +292,8 @@ O lote cria `<saida>/<id do lote>/` com uma pasta por execução (`<celula>-s<se
 
 `estado`: `completo`, `parado` (orçamento ou falhas seguidas, com `motivoDaParada`) ou `incompleto` (sobrou falha de infraestrutura para repetir). Código de saída: 0 para `completo`, 4 para os outros.
 
+O agente trabalha dentro da pasta da execução, e o caminho dela leva o id do lote e o nome da célula. O Pi põe o caminho da pasta de trabalho no prompt de sistema, então o modelo vê esses nomes. Para a célula não ser uma pista, dê nomes neutros ao lote e às células, e guarde o sentido de cada uma na descrição do manifesto.
+
 Pelo código: `rodarLote(manifesto, { saida, baseUrl })` e `planejarLote(manifesto)`.
 
 Para a tabela por célula, com intervalos, use `node analise/resumir.mjs --pasta <pasta do lote>`.
@@ -243,4 +306,4 @@ A partir da pasta `kit/`:
 node --test bancada
 ```
 
-Os testes rodam contra o servidor falso, em `127.0.0.1`, e gravam só em pastas temporárias do sistema.
+Os testes rodam contra o servidor falso, em `127.0.0.1`, e gravam só em pastas temporárias do sistema. `retomada.test.mjs` tem testes que abrem o Pi de verdade; eles são pulados, com aviso, quando o Pi não está instalado. Para rodar um arquivo por vez, use `node --test --test-concurrency=1 bancada`.

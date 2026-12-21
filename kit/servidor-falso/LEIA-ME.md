@@ -65,6 +65,7 @@ Um cliente que usa a base `<url>` e acrescenta `/chat/completions` ou `/v1/respo
 | `desvios` | lista de desvios, ver abaixo | vazia |
 | `idsNeutros` | `true` troca o identificador das chamadas de ferramenta por `call_` mais 16 letras e números | `false` |
 | `prefixo` | `{ passos, paradas, textos }`: o servidor só faz os primeiros passos da cadeia, ver "Prefixo" | ausente |
+| `teimosia` | `{ ultimas, vezesPorPasso, texto }`: o modelo `cadeia` anuncia e para de novo quando o pedido traz paradas, salvo com `tool_choice: "required"`, ver "Teimosia" | ausente |
 
 ### Modelo `cadeia`
 
@@ -168,6 +169,29 @@ O sinal é o mesmo com e sem `stream`. Depois do primeiro sinal, todo pedido seg
 
 `prefixo` só vale com o modelo `cadeia` e só na Chat Completions. Um pedido da Responses a um servidor com `prefixo` recebe 400, com o código `prefixo_so_na_chat`, e não entra na conta dos pedidos.
 
+### Teimosia
+
+```json
+{ "modelo": "cadeia", "teimosia": { "ultimas": 1, "vezesPorPasso": 1 } }
+```
+
+Com `teimosia`, o modelo `cadeia` imita um modelo que para de novo depois de ter parado. Serve para ensaiar o que um agente faz com as paradas: mandar continuar, tirar a parada do histórico ou obrigar a chamada.
+
+| Campo | O que é |
+|---|---|
+| `ultimas` | N. O servidor responde um anúncio e para sempre que as últimas N respostas do assistente no pedido foram paradas (só texto, sem chamada). Decide olhando só o pedido |
+| `vezesPorPasso` | M. O servidor para nas M primeiras vezes em que iria seguir depois de gravar cada passo (ler o passo seguinte, ou gravar o FIM depois do último). A conta fica na memória do servidor, por passo |
+| `texto` | opcional: o texto da parada, no lugar de `Vou abrir o próximo arquivo e seguir as instruções dele:` |
+
+Pelo menos um de `ultimas` e `vezesPorPasso` tem de vir. Regras comuns:
+
+- Um pedido com `tool_choice: "required"`, ou com a forma em objeto que nomeia uma função, nunca recebe parada: o servidor responde a chamada que a cadeia pede. Esse pedido não gasta a conta de `vezesPorPasso`. Os outros valores de `tool_choice` são aceitos e não mudam a resposta.
+- A teimosia só troca respostas que teriam chamada. A resposta final `Tarefa concluída.` sai como sempre.
+- Um desvio do roteiro que bata no mesmo pedido vem primeiro.
+- Só vale com o modelo `cadeia` e não vale junto com `prefixo`. Para ensaiar as duas coisas, use dois servidores: o do prefixo e, depois da troca, um com `teimosia`.
+
+Com `ultimas: 1` e uma parada no histórico, um agente que só manda continuar não sai do lugar, porque a parada anterior continua no pedido. Tirando a parada do histórico, ou mandando `tool_choice: "required"`, a cadeia segue.
+
 ### Identificadores neutros
 
 Com `idsNeutros: true`, o identificador de cada chamada de ferramenta sai como `call_` mais 16 letras e números, no lugar de `call_falso_0001_0`. Ele é tirado de um sha256 do número do pedido e do índice da chamada: o mesmo pedido dá sempre o mesmo identificador. Assim o histórico montado com este servidor pode seguir para outro sem carregar a palavra "falso". Vale para o `id` da chamada na Chat e para o `call_id` na Responses. Os outros identificadores (da resposta, do pedido, dos itens da Responses) não mudam. Com `prefixo`, `idsNeutros` liga sozinho.
@@ -184,13 +208,13 @@ Com `idsNeutros: true`, o identificador de cada chamada de ferramenta sai como `
 | Arquivo | O que faz |
 |---|---|
 | `servidor.mjs` | `iniciarServidorFalso`, `prepararRoteiro` e a linha de comando |
-| `modelo.mjs` | os modelos `cadeia`, `fixo` e `eco`, os desvios, os textos das paradas do prefixo e o sinal de fim do prefixo |
+| `modelo.mjs` | os modelos `cadeia`, `fixo` e `eco`, os desvios, os textos das paradas do prefixo, o sinal de fim do prefixo e a regra da teimosia |
 | `historico.mjs` | leitura do pedido nos dois formatos e contagem da entrada |
 | `formatos.mjs` | montagem das respostas, inteiras e em fluxo, das duas APIs |
 | `cliente-de-teste.mjs` | um laço de agente mínimo usado pelos testes (`dirigir`, `montarChat`, `montarResponses`) |
 | `roteiros/` | roteiros de exemplo |
 
-Roteiros de exemplo: `cadeia.json` (sem desvio), `cadeia-com-preambulo-e-raciocinio.json`, `cadeia-raciocinio-cifrado.json`, `anunciar-e-parar.json`, `paradas-do-modelo.json` (uma parada de cada tipo, do passo 2 ao 8), `prefixo-com-paradas.json` (os 6 primeiros passos, com paradas depois do 2 e do 4, e o sinal de fim do prefixo), `erros-de-transporte.json`, `servidor-fora-do-ar.json`, `campo-recusado.json`, `fixo-formas-alternadas.json`, `eco.json`.
+Roteiros de exemplo: `cadeia.json` (sem desvio), `cadeia-com-preambulo-e-raciocinio.json`, `cadeia-raciocinio-cifrado.json`, `anunciar-e-parar.json`, `paradas-do-modelo.json` (uma parada de cada tipo, do passo 2 ao 8), `prefixo-com-paradas.json` (os 6 primeiros passos, com paradas depois do 2 e do 4, e o sinal de fim do prefixo), `teimoso.json` (para uma vez depois de cada passo e sempre que a última resposta no pedido foi uma parada), `erros-de-transporte.json`, `servidor-fora-do-ar.json`, `campo-recusado.json`, `fixo-formas-alternadas.json`, `eco.json`.
 
 ## Testes
 

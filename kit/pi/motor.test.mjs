@@ -15,6 +15,7 @@ import {
   resolverBinarioPi,
   FERRAMENTAS_PADRAO,
   FERRAMENTAS_COM_EXTENSOES,
+  EXTENSAO_RETOMADA,
 } from './motor.mjs';
 
 process.env.MARITACA_API_KEY = 'chave-de-teste-motor-123';
@@ -92,6 +93,7 @@ if (mensagem.startsWith('dormir')) {
     cwd: process.cwd(),
     variaveisPi: Object.keys(process.env).filter((k) => k.toUpperCase().startsWith('PI_')),
     variaveis: Object.keys(process.env).sort(),
+    retomada: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('KIT_RETOMADA_'))),
     casa: process.env.HOME,
     perfilDoUsuario: process.env.USERPROFILE,
     temChave: process.env.MARITACA_API_KEY === 'chave-de-teste-motor-123',
@@ -413,4 +415,69 @@ test('com extensoes e sem lista de ferramentas, o motor usa a selecao que mantem
   const relato2 = relatoDe((await outro.enviar('ver argumentos')).respostas[0]);
   assert.equal(relato2.args[relato2.args.indexOf('--tools') + 1], 'read,ls');
   await outro.fechar();
+});
+
+test('retomada: o motor carrega a extensão, passa a configuração por variáveis KIT_RETOMADA_ e não muda a lista de ferramentas', async () => {
+  const { raiz, binario, pastaTarefa, pastaRegistro } = prepararMentira();
+  assert.ok(fs.statSync(EXTENSAO_RETOMADA).isFile());
+  // Variáveis KIT_RETOMADA_ do processo que chamou não passam: só a opção do motor vale.
+  process.env.KIT_RETOMADA_MODO = 'obrigar';
+  process.env.KIT_RETOMADA_SINAL = path.join(raiz, 'sinal-de-fora');
+  try {
+    const sem = await criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro, binario });
+    const relatoSem = relatoDe((await sem.enviar('ver')).respostas[0]);
+    assert.deepEqual(relatoSem.retomada, {});
+    assert.equal(relatoSem.args.includes('-e'), false);
+    assert.equal(relatoSem.args[relatoSem.args.indexOf('--tools') + 1], FERRAMENTAS_PADRAO.join(','));
+    assert.equal(sem.arquivoRetomada, null);
+    await sem.fechar();
+
+    const registro2 = path.join(raiz, 'registro-2');
+    const padrao = await criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: registro2, binario, retomada: {} });
+    const relato = relatoDe((await padrao.enviar('ver')).respostas[0]);
+    assert.deepEqual(relato.retomada, {
+      KIT_RETOMADA_MODO: 'refazer', KIT_RETOMADA_TENTATIVAS: '3', KIT_RETOMADA_GATILHO: 'anuncio',
+      KIT_RETOMADA_REGISTRO: path.join(registro2, 'retomada.jsonl'),
+    });
+    assert.equal(padrao.arquivoRetomada, path.join(registro2, 'retomada.jsonl'));
+    assert.equal(relato.args[relato.args.indexOf('-e') + 1], EXTENSAO_RETOMADA);
+    assert.equal(relato.args.filter((a) => a === '-e').length, 1);
+    // Só a extensão de retomada: a lista de ferramentas é a do Pi limpo.
+    assert.equal(relato.args[relato.args.indexOf('--tools') + 1], FERRAMENTAS_PADRAO.join(','));
+    await padrao.fechar();
+
+    // Com outra extensão junto, vale a seleção das extensões, como sem a retomada, e a retomada vai por último.
+    const extensao = path.join(raiz, 'extensao.ts');
+    fs.writeFileSync(extensao, 'export default function () {}\n');
+    const sinal = path.join(raiz, 'sinal');
+    const registro = path.join(raiz, 'intervencoes.jsonl');
+    const cheio = await criarMotor({
+      pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: path.join(raiz, 'registro-3'), binario, extensoes: [extensao],
+      retomada: { modo: 'obrigar', tentativas: 2, gatilho: 'qualquer', sinal, registro },
+    });
+    const relato3 = relatoDe((await cheio.enviar('ver')).respostas[0]);
+    assert.deepEqual(relato3.retomada, {
+      KIT_RETOMADA_MODO: 'obrigar', KIT_RETOMADA_TENTATIVAS: '2', KIT_RETOMADA_GATILHO: 'qualquer',
+      KIT_RETOMADA_SINAL: sinal, KIT_RETOMADA_REGISTRO: registro,
+    });
+    assert.equal(relato3.args[relato3.args.indexOf('--tools') + 1], FERRAMENTAS_COM_EXTENSOES.join(','));
+    assert.deepEqual(relato3.args.filter((a, i) => relato3.args[i - 1] === '-e'), [extensao, EXTENSAO_RETOMADA]);
+    await cheio.fechar();
+
+    const base = { pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: path.join(raiz, 'registro-4'), binario };
+    await assert.rejects(criarMotor({ ...base, retomada: { modo: 'forcar' } }), /modo desconhecido/);
+    await assert.rejects(criarMotor({ ...base, retomada: { tentativas: 0 } }), /tentativas/);
+    await assert.rejects(criarMotor({ ...base, retomada: 'refazer' }), /retomada/);
+    await assert.rejects(criarMotor({ ...base, retomada: { sinal: 3 } }), /retomada\.sinal/);
+  } finally {
+    delete process.env.KIT_RETOMADA_MODO;
+    delete process.env.KIT_RETOMADA_SINAL;
+  }
+});
+
+test('montarAmbiente: as variáveis extras entram, e nada mais', () => {
+  const casa = path.join(pastaNova(), 'casa');
+  const ambiente = montarAmbiente({ pastaCasa: casa, chave: 'chave-de-teste-2', ambiente: { PATH: '/bin', KIT_RETOMADA_MODO: 'obrigar' }, extras: { KIT_RETOMADA_TENTATIVAS: 2 } });
+  assert.equal(ambiente.KIT_RETOMADA_TENTATIVAS, '2');
+  assert.equal('KIT_RETOMADA_MODO' in ambiente, false);
 });

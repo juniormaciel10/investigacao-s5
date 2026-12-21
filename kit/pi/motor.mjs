@@ -6,7 +6,12 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { lerChave } from '../comum/chave.mjs';
+import { fileURLToPath } from 'node:url';
 import { criarPerfilPi, PROVEDOR } from './perfil.mjs';
+import { conferirRetomada, variaveisDaRetomada } from './retomada/gatilho.mjs';
+
+// Extensão da retomada: refaz o pedido quando o modelo encerra o turno com um anúncio. Não registra ferramenta.
+export const EXTENSAO_RETOMADA = fileURLToPath(new URL('./retomada/retomada.ts', import.meta.url));
 
 export const FERRAMENTAS_PADRAO = ['read', 'write', 'edit', 'ls', 'grep', 'find'];
 
@@ -136,9 +141,10 @@ export function resolverBinarioPi(binario = 'pi', ambiente = process.env) {
 
 /**
  * Ambiente mínimo para o processo do Pi: PATH, variáveis de sistema, a chave e uma pasta de usuário vazia.
- * Nenhuma variável PI_* do processo atual passa.
+ * Nenhuma variável PI_* do processo atual passa. `extras` são variáveis que o próprio motor escolhe
+ * (as KIT_RETOMADA_* da extensão de retomada) e entram por último.
  */
-export function montarAmbiente({ pastaCasa, chave, ambiente = process.env }) {
+export function montarAmbiente({ pastaCasa, chave, ambiente = process.env, extras = {} }) {
   const novo = {};
   for (const [nome, valor] of Object.entries(ambiente)) {
     const maiusculo = nome.toUpperCase();
@@ -158,6 +164,7 @@ export function montarAmbiente({ pastaCasa, chave, ambiente = process.env }) {
   novo.TMPDIR = temp;
   novo.NO_COLOR = '1';
   novo.MARITACA_API_KEY = chave;
+  for (const [nome, valor] of Object.entries(extras)) novo[nome] = String(valor);
   return novo;
 }
 
@@ -296,11 +303,25 @@ function normalizarNivel(valor) {
   return nivel;
 }
 
+// Confere a opção `retomada` do motor: os campos da extensão mais os dois caminhos opcionais.
+function conferirOpcaoRetomada(retomada) {
+  if (typeof retomada !== 'object' || Array.isArray(retomada)) throw new TypeError('`retomada` precisa ser um objeto { modo, tentativas, gatilho }.');
+  const { sinal = null, registro = null, ...resto } = retomada;
+  for (const [nome, valor] of [['sinal', sinal], ['registro', registro]]) {
+    if (valor !== null && (typeof valor !== 'string' || valor === '')) throw new TypeError(`\`retomada.${nome}\` precisa ser um caminho.`);
+  }
+  return { ...conferirRetomada(resto), sinal, registro };
+}
+
 /**
  * Cria o motor. Opções comuns: { pastaTarefa, baseUrl, api, modelo, esforco, tetoPedidos, prazoMs, pastaRegistro }.
  * Opções deste motor: nivel (padrão "high"; `esforco` vale quando `nivel` não vem), instrucoes (arquivo),
  * extensoes (caminhos), ferramentas (lista para --tools), binario (padrão "pi"), compat (campos por cima
- * dos de partida do perfil), modelos (lista para o perfil), baseExata (a base vai ao perfil como veio).
+ * dos de partida do perfil), modelos (lista para o perfil), baseExata (a base vai ao perfil como veio),
+ * retomada ({ modo, tentativas, gatilho, sinal, registro }: carrega a extensão de retomada e passa a
+ * configuração dela por variáveis KIT_RETOMADA_*; sem `registro`, as intervenções vão para
+ * retomada.jsonl em pastaRegistro). A extensão de retomada não registra ferramenta e por isso não
+ * entra na escolha da lista de --tools: quem decide são só as extensões de `extensoes`.
  * prazoMs vale para cada chamada de `enviar`. tetoPedidos vale para a vida do motor.
  */
 export async function criarMotor(opcoes = {}) {
@@ -309,8 +330,10 @@ export async function criarMotor(opcoes = {}) {
   if (!baseUrl) throw new Error('criarMotor precisa de `baseUrl`.');
   if (!fs.existsSync(pastaTarefa) || !fs.statSync(pastaTarefa).isDirectory()) throw new Error(`pastaTarefa não existe: ${pastaTarefa}`);
   const nivel = normalizarNivel(opcoes.nivel ?? opcoes.esforco);
-  const extensoes = (opcoes.extensoes ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
-  const ferramentas = opcoes.ferramentas ?? (extensoes.length > 0 ? FERRAMENTAS_COM_EXTENSOES : FERRAMENTAS_PADRAO);
+  const extensoesPedidas = (opcoes.extensoes ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
+  const ferramentas = opcoes.ferramentas ?? (extensoesPedidas.length > 0 ? FERRAMENTAS_COM_EXTENSOES : FERRAMENTAS_PADRAO);
+  const retomada = opcoes.retomada === undefined || opcoes.retomada === null ? null : conferirOpcaoRetomada(opcoes.retomada);
+  const extensoes = retomada ? [...extensoesPedidas, EXTENSAO_RETOMADA] : extensoesPedidas;
   if (!Array.isArray(ferramentas) || ferramentas.length === 0) throw new Error('`ferramentas` precisa ser uma lista com pelo menos um nome.');
   for (const extensao of extensoes) {
     if (!extensao.startsWith('builtin:') && !fs.existsSync(extensao)) throw new Error(`Extensão não encontrada: ${extensao}`);
@@ -331,7 +354,11 @@ export async function criarMotor(opcoes = {}) {
   fs.mkdirSync(pastaCasa, { recursive: true });
   const modelos = opcoes.modelos ?? (['S5', 'S5-br-sp', 'S5-nano'].includes(modelo) ? undefined : [modelo]);
   criarPerfilPi({ pasta: pastaPerfil, baseUrl, api, compat: opcoes.compat, baseExata: opcoes.baseExata === true, ...(modelos ? { modelos } : {}) });
-  const ambiente = montarAmbiente({ pastaCasa, chave });
+  const arquivoRetomada = retomada ? path.resolve(retomada.registro ?? path.join(pastaRegistro, 'retomada.jsonl')) : null;
+  const extras = retomada
+    ? variaveisDaRetomada({ ...retomada, sinal: retomada.sinal ? path.resolve(retomada.sinal) : null, registro: arquivoRetomada })
+    : {};
+  const ambiente = montarAmbiente({ pastaCasa, chave, extras });
 
   let envios = 0;
   let pedidos = 0;
@@ -467,6 +494,7 @@ export async function criarMotor(opcoes = {}) {
     pastaRegistro,
     pastaPerfil,
     pastaSessoes,
+    arquivoRetomada,
     comando: { comando: binario.comando, entrada: binario.entrada },
     get pedidos() {
       return pedidos;

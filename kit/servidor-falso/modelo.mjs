@@ -299,3 +299,54 @@ export function planoFimDoPrefixo(plano) {
     },
   };
 }
+
+/**
+ * Diz se o pedido obriga uma chamada de ferramenta: tool_choice "required", ou a forma em objeto
+ * que nomeia uma função.
+ */
+export function pedidoObrigaChamada(corpo) {
+  const escolha = corpo?.tool_choice;
+  if (escolha === 'required') return true;
+  return escolha !== null && typeof escolha === 'object' && (escolha.type === 'function' || escolha.type === 'required');
+}
+
+/**
+ * Diz se as últimas `n` respostas do assistente no histórico foram paradas: respostas só de texto,
+ * sem chamada de ferramenta. Uma resposta é o grupo de itens seguidos do assistente (raciocínio,
+ * texto e chamadas). Com menos de `n` respostas no histórico, devolve false.
+ */
+export function ultimasRespostasForamParadas(historico, n) {
+  const respostas = [];
+  let atual = null;
+  for (const item of historico.itens) {
+    if (item.tipo === 'assistente' || item.tipo === 'chamada' || item.tipo === 'raciocinio') {
+      if (!atual) {
+        atual = { chamadas: 0 };
+        respostas.push(atual);
+      }
+      if (item.tipo === 'chamada') atual.chamadas += 1;
+    } else atual = null;
+  }
+  if (respostas.length < n) return false;
+  return respostas.slice(-n).every((resposta) => resposta.chamadas === 0);
+}
+
+/**
+ * Regra da teimosia: diz se o modelo, em vez de fazer a chamada do plano, responde um anúncio e para.
+ * teimosia: { ultimas, vezesPorPasso }. contagem é um Map que guarda quantas vezes o modelo já parou
+ * depois de cada passo. Nunca para quando o pedido obriga chamada nem quando o plano não tem chamada.
+ * Com `ultimas: N`, para se as últimas N respostas do assistente no pedido foram paradas.
+ * Com `vezesPorPasso: M`, para nas M primeiras vezes em que iria seguir depois de gravar cada passo.
+ */
+export function teimar(teimosia, plano, historico, corpo, contagem) {
+  if (!teimosia || plano.chamadas.length === 0 || pedidoObrigaChamada(corpo)) return false;
+  if (teimosia.ultimas !== undefined && ultimasRespostasForamParadas(historico, teimosia.ultimas)) return true;
+  if (teimosia.vezesPorPasso !== undefined && Number.isInteger(plano.depois)) {
+    const dadas = contagem.get(plano.depois) ?? 0;
+    if (dadas < teimosia.vezesPorPasso) {
+      contagem.set(plano.depois, dadas + 1);
+      return true;
+    }
+  }
+  return false;
+}

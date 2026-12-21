@@ -147,7 +147,7 @@ test('empurrão e anúncios próprios', (t) => {
 });
 
 test('texto com a mesma marca duas vezes tem as duas trocadas', () => {
-  // Com .replace só a primeira marca era trocada, e a segunda ia para o histórico como "{n}".
+  // Um texto pode citar o número do passo mais de uma vez: todas as marcas têm de ser trocadas.
   assert.equal(anuncioDoPasso(6, ['Passo {n} concluído. Até aqui, {n} passos feitos.']), 'Passo 6 concluído. Até aqui, 6 passos feitos.');
   assert.equal(anuncioDoPasso(3, ['Do {n} para o {m}, e do {m} em diante:']), 'Do 3 para o 4, e do 4 em diante:');
   for (let passo = 1; passo <= 40; passo += 1) assert.doesNotMatch(anuncioDoPasso(passo), /\{[nm]\}/);
@@ -165,7 +165,7 @@ test('sem empurraoUltimo e sem sistemaAcrescentar, o corpo de cada caso fixo tem
   const e = montarExecucao(pastaDeTeste(t));
   const fixo = corpoFixo(e);
   assert.equal(sha256(fixo), '2c7399cca681dc2f15007939bae83e1fcde4d581f46212c1ba8e6b4b722bddee');
-  // A saída sem as duas opções não pode mudar em nenhum byte: há medidas feitas com corpos gerados assim.
+  // Sem as duas opções, o corpo de cada caso tem de dar sempre a mesma soma.
   const casos = [
     [{ ciclos: [2, 4] }, 'ba93f5812de3abd06a4d829622909167d52ffb1ae8a10633afeb8dfccae22bfc'],
     [{ ciclos: [1, 3, 5], modo: 'continuar' }, 'db02d93f1cce58f8f4193460b02eb0b425539e87455905daf97a206374ae12dd'],

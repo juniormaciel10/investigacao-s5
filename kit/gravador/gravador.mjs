@@ -11,6 +11,8 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
 const ENDERECO = '127.0.0.1';
+// Nomes que valem como esta maquina na url de um destino.
+const ENDERECOS_LOCAIS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const MASCARA = '<mascarado>';
 // Cabecalho com que o primeiro destino avisa que o pedido tem de ir ao destino seguinte.
 const CABECALHO_DA_TROCA = 'x-kit-fim-do-prefixo';
@@ -227,7 +229,11 @@ function conferirRitmo(ritmo) {
 // dali em diante. A troca acontece uma vez. Com `destinoSeguinte`, cada arquivo gravado
 // ganha `fase` (1 antes da troca, 2 a partir do pedido da troca), e o do pedido da
 // troca ganha `trocaDeDestino: true`.
-export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {}, ritmo = null, destinoSeguinte = null } = {}) {
+// `avisos` ({ aoTrocar, aoGravar }) sao funcoes chamadas por este gravador, no mesmo processo:
+// aoTrocar({ n }) na troca de destino, antes de o pedido ir ao destino seguinte; e
+// aoGravar({ n, fase, status, erro }) depois de cada arquivo gravado, antes de o cliente ver o
+// fim da resposta.
+export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {}, ritmo = null, destinoSeguinte = null, avisos = null } = {}) {
   if (typeof destino !== 'string' || destino.length === 0) {
     throw new Error('gravador: falta o destino (url base da API)');
   }
@@ -237,10 +243,31 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
   if (destinoSeguinte !== null && destinoSeguinte !== undefined && (typeof destinoSeguinte !== 'string' || destinoSeguinte.length === 0)) {
     throw new Error('gravador: o destino seguinte tem de ser uma url');
   }
+  if (avisos !== null && avisos !== undefined) {
+    if (typeof avisos !== 'object' || Array.isArray(avisos)) throw new Error('gravador: avisos tem de ser um objeto { aoTrocar, aoGravar }');
+    for (const nome of ['aoTrocar', 'aoGravar']) {
+      if (avisos[nome] !== undefined && typeof avisos[nome] !== 'function') throw new Error(`gravador: avisos.${nome} tem de ser uma funcao`);
+    }
+  }
+  // Chama um aviso de quem subiu o gravador. Erro dentro do aviso nao interrompe o repasse.
+  const avisar = (nome, valor) => {
+    const aviso = avisos?.[nome];
+    if (!aviso) return;
+    try {
+      aviso(valor);
+    } catch (erro) {
+      process.stderr.write(`gravador: o aviso ${nome} falhou: ${descreverErro(erro)}\n`);
+    }
+  };
   const limite = conferirRitmo(ritmo);
   const alvos = [montarAlvo(destino, 'destino')];
   if (destinoSeguinte) alvos.push(montarAlvo(destinoSeguinte, 'destino seguinte'));
   const temSeguinte = alvos.length > 1;
+  // Com destino seguinte, os cabecalhos do cliente (a chave tambem) vao aos dois destinos.
+  // O primeiro e o servidor do comeco da conversa: sem cifra, so se for desta maquina.
+  if (temSeguinte && !alvos[0].seguro && !ENDERECOS_LOCAIS.has(alvos[0].base.hostname)) {
+    throw new Error('gravador: com destino seguinte, o destino em http tem de ser local (127.0.0.1, localhost ou [::1])');
+  }
   // Fase 1: os pedidos vao ao primeiro destino. Fase 2: vao ao destino seguinte.
   let fase = 1;
   // Pedidos cuja resposta do primeiro destino foi entregue ao cliente.
@@ -302,6 +329,7 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
     } catch (erro) {
       process.stderr.write(`gravador: nao consegui gravar ${nome}: ${descreverErro(erro)}\n`);
     }
+    avisar('aoGravar', { n: final.n, fase: registro.fase, status: final.status, erro: final.erro });
   };
 
   const atender = (pedido, resposta) => {
@@ -424,6 +452,7 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
           if (fase === 1) {
             fase = 2;
             registro.trocaDeDestino = true;
+            avisar('aoTrocar', { n: registro.n });
           }
           repassar(corpo, cabecalhos, alvos[1]);
           return;

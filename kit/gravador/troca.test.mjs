@@ -378,6 +378,17 @@ test('destino seguinte invalido e recusado; a linha de comando aceita --destino-
   await assert.rejects(iniciarGravador({ destino, pasta, destinoSeguinte: 'http://usuario:senha@127.0.0.1/x' }), /destino seguinte nao pode trazer usuario e senha/);
   await assert.rejects(iniciarGravador({ destino, pasta, destinoSeguinte: 7 }), /destino seguinte tem de ser uma url/);
 
+  // Com destino seguinte, a chave do cliente vai tambem ao primeiro destino: em http, so se for local.
+  await assert.rejects(iniciarGravador({ destino: 'http://exemplo.invalid/api', pasta, destinoSeguinte: destino }), /com destino seguinte, o destino em http tem de ser local/);
+  await assert.rejects(iniciarGravador({ destino: 'http://outra-maquina.invalid:8787', pasta, destinoSeguinte: 'https://exemplo.invalid/api' }), /com destino seguinte, o destino em http tem de ser local/);
+  for (const local of ['http://localhost:9/api', 'http://[::1]:9/api', 'https://exemplo.invalid/api']) {
+    const aceito = await iniciarGravador({ destino: local, pasta, destinoSeguinte: destino });
+    await aceito.fechar();
+  }
+  // Sem destino seguinte nada muda: um destino em http fora desta maquina continua aceito.
+  const semSeguinte = await iniciarGravador({ destino: 'http://exemplo.invalid/api', pasta });
+  await semSeguinte.fechar();
+
   const ajuda = coletor();
   assert.equal((await executarLinhaDeComando(['--ajuda'], { saida: ajuda, erro: coletor() })).codigo, 0);
   assert.match(ajuda.texto(), /--destino-seguinte <url>/);

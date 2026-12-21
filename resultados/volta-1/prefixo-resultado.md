@@ -78,6 +78,7 @@ Nos reenvios, o ponto com parada depois de todos os 18 passos anteriores deu 181
 - É uma tarefa só, mecânica, com contexto pequeno.
 - São seis sementes por modelo nas duas células principais e três nas outras duas.
 - O pré-registro foi escrito depois de ver a execução de fumaça, e diz isso.
+- O nome da célula aparece no caminho da pasta de trabalho, que o Pi põe no prompt de sistema (`todas-s601`, por exemplo). Nos reenvios essa diferença não existe. Limite acrescentado em 21 de dezembro de 2026, às 14:10, depois da segunda volta.
 
 ## O que isso muda
 

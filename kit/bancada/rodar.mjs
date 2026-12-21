@@ -6,6 +6,7 @@ import { TAREFAS, NOMES_DAS_TAREFAS } from '../tarefas/registro.mjs';
 import { iniciarGravador } from '../gravador/gravador.mjs';
 import { classificarParada } from '../analise/classificar.mjs';
 import { custo } from '../analise/custo.mjs';
+import { conferirRetomada } from '../pi/retomada/gatilho.mjs';
 
 export const EMPURRAO = 'Continue de onde parou até concluir a tarefa.';
 export const TETOS_PADRAO = Object.freeze({ pedidos: 200, minutos: 20, empurroes: 10 });
@@ -41,6 +42,9 @@ Opções:
                          só com as tarefas t1 e t8, a API chat e o gravador ligado
   --mensagem-de-continuar <texto>
                          texto mandado ao agente depois de cada parada, no lugar da mensagem fixa de continuar
+  --retomada <json>      liga a extensão de retomada do Pi: quando o modelo encerra o turno com um anúncio,
+                         a resposta sai do contexto e o pedido é refeito (por exemplo {"modo":"refazer"} ou
+                         {"modo":"obrigar","tentativas":3,"gatilho":"anuncio"}); só com a camada pi e o gravador ligado
   --sem-gravar           não grava o tráfego
   --config <arquivo>     lê a configuração de um JSON; as opções da linha valem por cima
   --ajuda                mostra este texto
@@ -115,6 +119,15 @@ function conferirConfig(config) {
     if (!c.gravar) throw new RangeError('bancada: ritmo só vale com o gravador ligado.');
   }
   if (c.prefixo !== undefined) c.prefixo = conferirPrefixo(c);
+  if (c.retomada !== undefined) {
+    if (c.camada !== 'pi') throw new RangeError('bancada: retomada só vale com a camada "pi".');
+    if (!c.gravar) throw new RangeError('bancada: retomada só vale com o gravador ligado.');
+    try {
+      c.retomada = conferirRetomada(c.retomada);
+    } catch (erro) {
+      throw new erro.constructor(`bancada: ${erro.message}`);
+    }
+  }
   if (c.mensagemDeContinuar !== undefined && (typeof c.mensagemDeContinuar !== 'string' || c.mensagemDeContinuar.trim() === '')) {
     throw new TypeError('bancada: mensagemDeContinuar tem de ser um texto.');
   }
@@ -144,6 +157,47 @@ function separarIncompleta(pasta) {
   }
 }
 
+// Lê o registro da extensão de retomada e monta o campo `retomada` do resultado.
+// Cada intervenção ganha `passos`: os passos gravados quando a resposta descartada chegou, tirados
+// da última marca feita antes do instante da intervenção.
+function resumirRetomada(config, arquivo, marcas) {
+  let linhas = [];
+  try {
+    linhas = fs.readFileSync(arquivo, 'utf8').split('\n').filter((linha) => linha.trim() !== '').map((linha) => JSON.parse(linha));
+  } catch {
+    // Sem arquivo, a extensão não interveio.
+  }
+  const intervencoes = linhas.map((linha) => {
+    const instante = Date.parse(linha.quando);
+    let passos = null;
+    for (const marca of marcas) {
+      if (marca.t > instante) break;
+      passos = marca.passos;
+    }
+    return {
+      quando: linha.quando, passos, tentativa: linha.tentativa, motivo: linha.motivo, texto: linha.texto,
+      novaComChamada: linha.novaComChamada ?? null, novaFinishReason: linha.novaFinishReason ?? null,
+    };
+  });
+  const porPasso = [];
+  for (const i of intervencoes) {
+    let grupo = porPasso.find((g) => g.passos === i.passos);
+    if (!grupo) {
+      grupo = { passos: i.passos, intervencoes: 0, comChamada: 0 };
+      porPasso.push(grupo);
+    }
+    grupo.intervencoes += 1;
+    if (i.novaComChamada === true) grupo.comChamada += 1;
+  }
+  return {
+    modo: config.modo, gatilho: config.gatilho, tentativas: config.tentativas,
+    total: intervencoes.length,
+    comChamada: intervencoes.filter((i) => i.novaComChamada === true).length,
+    porPasso,
+    intervencoes,
+  };
+}
+
 async function carregarMotor(camada) {
   // O motor do Pi só é carregado quando a camada pede.
   const modulo = camada === 'pi' ? await import('../pi/motor.mjs') : await import('../agente-minimo/motor.mjs');
@@ -154,7 +208,7 @@ async function carregarMotor(camada) {
  * Roda uma execução.
  * config: { id, tarefa (um nome de tarefas/registro.mjs), semente, passos, opcoesTarefa,
  *           camada: "agente-minimo"|"pi", api, modelo, esforco, baseUrl, opcoesMotor, saida,
- *           tetos: { pedidos, minutos, empurroes, tokensSaida }, gravar, ritmo, prefixo, mensagemDeContinuar }.
+ *           tetos: { pedidos, minutos, empurroes, tokensSaida }, gravar, ritmo, prefixo, mensagemDeContinuar, retomada }.
  * passos é o tamanho da tarefa: passos da cadeia (t1, t8), itens (t4) ou arquivos (t3).
  * opcoesTarefa é opcional e vai ao gerador da tarefa.
  * ritmo ({ tokensPorMinuto }) é opcional e vai ao gravador, que segura os pedidos para a entrada
@@ -175,6 +229,11 @@ async function carregarMotor(camada) {
  * a troca sai como falha de infraestrutura, com o motivo "prefixo-sem-troca".
  * mensagemDeContinuar é opcional e troca o texto mandado depois de cada parada do modelo. As paradas
  * plantadas do prefixo continuam recebendo a mensagem fixa.
+ * retomada ({ modo, tentativas, gatilho }) é opcional e só vale com a camada "pi": carrega a extensão
+ * de retomada, que tira do contexto a resposta em que o modelo anuncia e para, e refaz o pedido. Com
+ * prefixo, a extensão só age depois da troca de destino: a bancada cria o arquivo-sinal dela quando o
+ * gravador troca. O resultado ganha retomada: { modo, gatilho, tentativas, total, comChamada, porPasso,
+ * intervencoes }. Parada que passa pela extensão conta em paradas e recebe a mensagem de continuar.
  * O segundo parâmetro aceita { criarMotor } para trocar o motor (usado em teste).
  * Devolve o conteúdo de resultado.json.
  */
@@ -211,6 +270,17 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   let servidorDoPrefixo = null;
   const prefixo = c.prefixo ? { passos: c.prefixo.passos, paradas: c.prefixo.paradas, pedidos: 0, empurroes: 0, trocou: false, passosNaTroca: null } : null;
   let respostasVistas = 0;
+  // Retomada: o registro que a extensão grava, o arquivo-sinal que a liga depois da troca do prefixo
+  // e os passos gravados no fim de cada resposta, para situar cada intervenção na tarefa.
+  const arquivoRetomada = c.retomada ? path.join(pastaRegistro, 'retomada.jsonl') : null;
+  const sinalDaRetomada = c.retomada && prefixo ? path.join(pastaRegistro, 'retomada-sinal') : null;
+  const marcas = [];
+  const avisos = c.retomada
+    ? {
+        aoTrocar: () => fs.writeFileSync(sinalDaRetomada, 'troca\n'),
+        aoGravar: () => marcas.push({ t: Date.now(), passos: verificar().feitos }),
+      }
+    : null;
 
   // Anota a troca de destino na primeira vez em que ela aparece no gravador.
   const notarTroca = () => {
@@ -270,9 +340,9 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
         roteiro: { modelo: 'cadeia', prefixo: c.prefixo, idsNeutros: true, preambulo: false, raciocinio: 'nenhum' },
       });
       gravador = await iniciarGravador({
-        destino: servidorDoPrefixo.url, destinoSeguinte: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null,
+        destino: servidorDoPrefixo.url, destinoSeguinte: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null, avisos,
       });
-    } else if (c.gravar) gravador = await iniciarGravador({ destino: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null });
+    } else if (c.gravar) gravador = await iniciarGravador({ destino: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null, avisos });
     const criar = criarMotor ?? (await carregarMotor(c.camada));
     const opcoes = {
       pastaTarefa,
@@ -284,6 +354,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
       prazoMs,
       pastaRegistro,
       ...c.opcoesMotor,
+      ...(c.retomada ? { retomada: { ...c.retomada, sinal: sinalDaRetomada, registro: arquivoRetomada } } : {}),
     };
     if (Number.isFinite(c.tetos.tokensSaida)) opcoes.tetoSaida = c.tetos.tokensSaida;
     motor = await criar(opcoes);
@@ -401,6 +472,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
     infraestrutura,
     encerramento,
     ...(prefixo ? { prefixo } : {}),
+    ...(c.retomada ? { retomada: resumirRetomada(c.retomada, arquivoRetomada, marcas) } : {}),
     verificacao: {
       total: verificacao.total, feitos: verificacao.feitos, certos: verificacao.certos, errados: verificacao.errados,
       ausentes: verificacao.ausentes, fim: verificacao.fim, fracao: verificacao.fracao,
@@ -414,7 +486,7 @@ class ErroDeUso extends Error {}
 
 const OPCOES_COM_VALOR = new Set([
   '--saida', '--id', '--tarefa', '--semente', '--passos', '--camada', '--api', '--modelo', '--esforco', '--base-url',
-  '--opcoes-motor', '--opcoes-tarefa', '--prefixo', '--teto-pedidos', '--teto-minutos', '--teto-empurroes', '--teto-tokens-saida', '--tokens-por-minuto', '--mensagem-de-continuar', '--config',
+  '--opcoes-motor', '--opcoes-tarefa', '--prefixo', '--retomada', '--teto-pedidos', '--teto-minutos', '--teto-empurroes', '--teto-tokens-saida', '--tokens-por-minuto', '--mensagem-de-continuar', '--config',
 ]);
 
 function numeroDe(nome, valor) {
@@ -477,6 +549,16 @@ export function lerOpcoes(argumentos) {
     if (prefixo === null || typeof prefixo !== 'object' || Array.isArray(prefixo)) throw new ErroDeUso('A opção --prefixo pede um objeto JSON.');
     c.prefixo = prefixo;
   }
+  if (lidas['--retomada'] !== undefined) {
+    let retomada;
+    try {
+      retomada = JSON.parse(lidas['--retomada']);
+    } catch {
+      retomada = null;
+    }
+    if (retomada === null || typeof retomada !== 'object' || Array.isArray(retomada)) throw new ErroDeUso('A opção --retomada pede um objeto JSON.');
+    c.retomada = retomada;
+  }
   if (lidas['--mensagem-de-continuar'] !== undefined) c.mensagemDeContinuar = lidas['--mensagem-de-continuar'];
   if (lidas['--tokens-por-minuto'] !== undefined) c.ritmo = { ...(c.ritmo ?? {}), tokensPorMinuto: numeroDe('--tokens-por-minuto', lidas['--tokens-por-minuto']) };
   if (lidas['--sem-gravar']) c.gravar = false;
@@ -505,6 +587,7 @@ export async function executarLinhaDeComando(argumentos, { saida = process.stdou
       todosCertos: r.todosCertos, empurroes: r.empurroes, paradas: r.paradas.map((p) => p.classe), pedidos: r.pedidos, custoEstimado: r.custoEstimado,
       duracaoMs: r.duracaoMs, encerramento: r.encerramento, infraestrutura: r.infraestrutura,
       ...(r.prefixo ? { prefixo: r.prefixo } : {}),
+      ...(r.retomada ? { retomada: { modo: r.retomada.modo, total: r.retomada.total, comChamada: r.retomada.comChamada } } : {}),
     }) + '\n');
     return r.infraestrutura.falhou ? 3 : 0;
   } catch (e) {

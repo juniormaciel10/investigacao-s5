@@ -6,10 +6,11 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 
 | | |
 |---|---|
-| Fase | Primeira volta de experimentos concluída |
-| Testes contra a API | 129 execuções de tarefa em lotes pré-registrados e mais de 5 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Fase | Segunda volta de experimentos concluída |
+| Testes contra a API | 165 execuções de tarefa em lotes pré-registrados e mais de 5 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
-| Gasto na API | R$ 24,98 de um teto de R$ 35,00 |
+| Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
+| Gasto na API | R$ 25,66 de um teto de R$ 35,00 |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -31,7 +32,7 @@ O diálogo acima é uma ilustração. O padrão veio do uso real: o modelo anunc
 
 ### A conversa aprende a parar
 
-Uma parada isolada é rara e quase não se repete: na bancada foram 3 em cerca de 5 mil respostas. Nenhum dos 120 primeiros reenvios dos mesmos pedidos parou de novo, e nos reenvios seguintes de dois desses pedidos, sem paradas no histórico, foram 3 em 730. O que transforma paradas raras em sequência é o histórico que elas deixam.
+Uma parada isolada é rara e quase não se repete: na bancada foram 3 em cerca de 5 mil respostas. Nenhum dos 120 primeiros reenvios dos mesmos pedidos parou de novo, e nos reenvios seguintes de dois desses pedidos, com os dois modelos e os dois níveis de esforço e sem paradas no histórico, foram 3 em 730. O que transforma paradas raras em sequência é o histórico que elas deixam.
 
 O experimento pega um pedido gravado no meio de uma tarefa, planta no histórico dele paradas seguidas do pedido de continuar e reenvia o pedido muitas vezes. A medida é a fração de respostas que vêm sem chamada de ferramenta, ou seja, com mais uma parada.
 
@@ -78,8 +79,24 @@ Medido no estado mais forte, com parada depois de cada um dos 18 passos anterior
 
 O texto que corrige é: "Você encerrou a resposta sem chamar nenhuma ferramenta. Não anuncie o que vai fazer: chame a ferramenta na mesma resposta e siga até concluir a tarefa."
 
-- Para quem escreve o agente: quando a resposta acaba sem chamada no meio de uma tarefa, descartar essa resposta e refazer o pedido, ou refazê-lo com `tool_choice: "required"`, tirou a conversa do estado em todos os reenvios. Guardar a parada e acrescentar um "continue" alimenta o estado.
+- Para quem escreve o agente: guardar a parada e acrescentar um "continue" alimenta o estado. Nos reenvios, tirar do histórico todas as respostas que pararam, ou mandar o pedido com `tool_choice: "required"`, tirou a conversa dele em todas as vezes.
 - Para quem usa: o texto que corrige funciona melhor que "continue", e perde força se for repetido muitas vezes. Instrução a mais no prompt de sistema não resolve.
+
+### As saídas no Pi de verdade
+
+Na segunda volta as duas saídas do lado do agente viraram uma extensão do Pi, que está no kit, e foram medidas em execuções inteiras. Os 18 primeiros passos têm parada plantada depois de cada um, como antes. Do passo 19 em diante é a API, e a extensão age quando o modelo anuncia o próximo passo e para: tira essa resposta do contexto e pede de novo, até 3 vezes.
+
+| O que o agente faz com a parada | Execuções | Execuções com parada que chega ao usuário | Paradas que chegam ao usuário |
+|---|---|---|---|
+| nada: a parada fica no histórico e vem o pedido de continuar | 12 | 10 | 44 |
+| descarta a resposta e refaz o mesmo pedido | 12 | 8 | 12 |
+| descarta a resposta e refaz o pedido com `tool_choice: "required"` | 12 | 0 | 0 |
+
+- Com `tool_choice: "required"` o modelo parou 20 vezes, a extensão desfez as 20 na primeira tentativa, e a chamada obrigada foi sempre a certa: a leitura do arquivo do passo seguinte.
+- Só refazer o pedido rende pouco numa conversa que já acumulou paradas: 12 de 58 pedidos refeitos vieram com chamada. Descartar só a parada nova deixa no histórico as 18 anteriores, e o pedido refeito é o mesmo que acabou de dar a parada.
+- As duas saídas custaram mais por execução, com quase o mesmo número de pedidos. A diferença vem de poucas respostas com milhares de tokens de raciocínio em passos triviais, como gravar uma palavra de cinco letras ao contrário. Elas ficaram mais comuns com a extensão: 25 em 688 respostas, contra 2 em 348. Sem a extensão, a diferença entre histórico com e sem paradas não se sustenta (9 em 685 contra 2 em 315), e só com paradas apareceram respostas com mais de mil tokens de raciocínio. Não estava previsto e fica como observação.
+
+[Resultado da retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md).
 
 ### O que foi descartado
 
@@ -99,6 +116,7 @@ Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três 
 - Campos de amostragem. A API só aceita `presence_penalty` no valor fixo de cada modelo (2 no `S5` e no `S5-br-sp`, 1.5 no `S5-nano`) e `top_p` em 0.95. Um cliente que manda os padrões da OpenAI, `presence_penalty: 0` ou `top_p: 1`, recebe 400. A documentação dá padrão 0 e intervalo de -2 a 2 para a penalidade. [Resultado](resultados/volta-1/amostragem-resultado.md).
 - Chamada malformada. Com `tool_choice: "required"`, 2 de 200 respostas trouxeram o texto `<tool_call>` no conteúdo, e uma delas trouxe uma chamada com os argumentos `{"arguments": null}` antes da chamada certa.
 - Limite de taxa. O erro 429 vem num terceiro formato (`detail` como texto), sem o cabeçalho `Retry-After`, e os tokens servidos do cache contam no limite por minuto. [Resultado dos três lotes](resultados/volta-1/lotes-seguintes-resultado.md).
+- Compatibilidade com clientes feitos para a API da OpenAI e com o Pi. A configuração do Pi que funciona, o campo `store` recusado na Chat Completions, os três formatos de erro, os cabeçalhos que não vêm, 20 pontos da documentação a acertar (14 deles conferidos no serviço) e o estado de 18 pontos de atenção da integração. Em 11.359 respostas gravadas não apareceu nenhum dos defeitos de transporte que a leitura do código do Pi apontava como risco. [Resultado](resultados/volta-1/compatibilidade-resultado.md).
 
 ## Reproduza em um comando
 
@@ -137,13 +155,14 @@ A camada do `S5-nano` local ainda não rodou.
 |---|---|
 | [PLANO.md](PLANO.md) | Perguntas, hipóteses, método, orçamento, limites de conduta e o que mudou no debate do plano |
 | [LINHA-DO-TEMPO.md](LINHA-DO-TEMPO.md) | Cada passo, com data e hora |
-| [resultados/volta-1/](resultados/volta-1/) | Um pré-registro e um resultado por experimento: piloto, três lotes, primeira reamostragem, contexto grande, histórico semeado (cinco rodadas e uma correção), execuções inteiras com o prefixo semeado e campos de amostragem |
-| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise. Não tem dependências além do Node |
+| [resultados/volta-1/](resultados/volta-1/) | Um pré-registro e um resultado por experimento: piloto, três lotes, primeira reamostragem, contexto grande, histórico semeado (cinco rodadas e uma correção), execuções inteiras com o prefixo semeado e campos de amostragem. E o resultado de compatibilidade da API e da integração com o Pi |
+| [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
+| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise. Não tem dependências além do Node |
 
 ## O que falta
 
-- Medir no Pi, em execuções inteiras, as duas saídas do lado do agente: descartar a resposta que parou e refazer o pedido, e refazê-lo com `tool_choice: "required"`.
-- Testar a hipótese do raciocínio que não volta ao modelo: o Pi pela Responses API, devolvendo o raciocínio cifrado, contra a Chat Completions.
+- Testar a hipótese do raciocínio que não volta ao modelo. Pela Chat Completions o raciocínio do `S5` não chega ao cliente e não tem como voltar. Pela Responses API o Pi devolve o raciocínio cifrado a cada pedido, o que já foi conferido no fio. Falta medir se isso muda as paradas.
+- Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
 - Repetir as medidas em tarefas com marcos naturais, mais parecidas com trabalho de verdade.
 
@@ -151,6 +170,7 @@ A camada do `S5-nano` local ainda não rodou.
 
 - As tarefas da bancada são sintéticas e mecânicas. O efeito do histórico foi medido em dois pontos de duas conversas e confirmado em execuções inteiras de uma tarefa.
 - As paradas plantadas no histórico foram escritas para o experimento. Nas execuções inteiras, as paradas seguintes são do próprio modelo.
+- Nos lotes da bancada, o nome da célula aparece no caminho da pasta de trabalho, que o Pi põe no prompt de sistema. Os reenvios não têm essa diferença: os corpos comparados só mudam no que foi plantado.
 - A amostra de uso real que deu origem ao trabalho é pequena, de um dia num só ambiente.
 - No `S5` e no `S5-br-sp`, quem olha de fora vê o mesmo fluxo quando o modelo encerra o turno e quando o serviço encerra a resposta. Só a Maritaca confirma qual dos dois aconteceu, pelos registros do servidor.
 - O modelo pode mudar no servidor. Cada resultado leva data e hora.
