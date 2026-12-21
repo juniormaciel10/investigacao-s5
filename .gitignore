@@ -1,0 +1,6 @@
+node_modules/
+execucoes/
+.env
+.env.*
+*.local.json
+*.log
