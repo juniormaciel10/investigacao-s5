@@ -61,6 +61,7 @@ Três frentes principais, em negrito na tabela. A H1 é um fato observado, e as 
 | H8 | Contexto que cresce degrada a persistência | Taxa de parada sobe com o tamanho do histórico | Cadeias de comprimentos diferentes |
 | H9 | Configuração do Pi incompleta para a Maritaca | Campos recusados, custo errado, limites errados | Auditoria da configuração |
 | H10 | Extensões do ambiente interferem | Diferença entre perfil limpo e carregado | Perfis separados |
+| H11 | Penalidade de presença. O cartão do S5-nano recomenda mandar penalidade de presença de 1,5 em todo pedido. Uma penalidade assim desfavorece repetir o que já apareceu, e numa tarefa longa a chamada de ferramenta se repete a cada passo | Mais paradas quanto mais longa a tarefa e quanto maior a penalidade | S5-nano local com a penalidade variando. Na API, o parâmetro documentado `presence_penalty` |
 
 Um limite fica dito desde já. Olhando de fora, "o modelo encerrou o turno" e "o serviço encerrou a resposta" produzem o mesmo fluxo. Para o S5 e o S5-br-sp, só a Maritaca confirma qual dos dois aconteceu, pelos registros do servidor. Para o S5-nano, que tem pesos abertos, a dúvida se resolve por observação direta.
 
@@ -204,6 +205,13 @@ O repositório é público e é atualizado a cada novidade. Por isso:
 - Conversas reais não são reenviadas nem copiadas. Delas saem contagens.
 - Falha com cara de segurança não é publicada: segue em particular para a Maritaca.
 - Identificadores de pedidos vão à Maritaca em particular, junto com os relatos.
+
+### Limites de conduta
+
+- Esta é uma investigação independente. Ela não tem vínculo com a Maritaca AI e não foi pedida nem endossada por ela. O nome da empresa e dos modelos aparece só para identificar o que foi testado.
+- Os testes usam a API como qualquer cliente usa: pedidos documentados, dentro dos limites de taxa da conta. O que se registra é o comportamento observado, ou seja, o que entra e o que sai.
+- Os [termos de uso](https://www.maritaca.ai/termos/) da Maritaca proíbem engenharia reversa e tentativas de descobrir o código-fonte ou componentes subjacentes dos serviços. Por isso nenhuma sonda é desenhada para identificar o que há por trás dos modelos hospedados. Quando a explicação de um comportamento depender disso, ela fica como pergunta para a Maritaca. O estudo de mecanismo usa o S5-nano, que a Maritaca publica com pesos abertos, sob licença Apache 2.0.
+- Os mesmos termos informam que o conteúdo das entradas e das saídas da API fica armazenado por até 30 dias. Todos os pedidos desta investigação levam só conteúdo sintético.
 
 ## 9. Como isto ajuda a Maritaca
 

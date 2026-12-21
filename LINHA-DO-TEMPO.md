@@ -21,3 +21,8 @@ Cada passo da investigação, do mais antigo ao mais novo. Horários de Brasíli
 | 04:15 | Porta de publicação montada e provada. Só sai o que está numa lista, e uma varredura barra segredo, caminho de máquina, dado pessoal e termo interno no commit e no push. Na prova, 13 amostras ruins e um trecho da chave real foram barrados, e a chave não apareceu na saída |
 | 04:22 | Primeiro pacote montado: o [resumo](README.md), o plano e esta linha do tempo |
 | 04:29 | Revisão independente do pacote: nada que barrasse a publicação. As imprecisões que o revisor apontou foram corrigidas antes do envio |
+| 04:30 | Leitura do código do Pi concluída. Ela levantou 18 pontos de atenção sobre a integração, que ainda vão ser conferidos por teste |
+| 04:38 | Gravador de tráfego pronto, com 18 testes |
+| 04:40 | Primeira publicação neste repositório (commit `241b232`) |
+| 04:48 | Leitura da documentação pública e dos termos de uso da Maritaca concluída. Ela definiu 45 sondas de API e apontou 16 possíveis inconsistências na documentação, que ainda vão ser conferidas uma a uma |
+| 04:53 | [Limites de conduta](PLANO.md#limites-de-conduta) acrescentados ao plano, a partir da leitura dos termos de uso: a investigação é independente, registra só o comportamento observado da API documentada e envia só conteúdo sintético. Entra também uma hipótese nova, a da penalidade de presença (H11) |
