@@ -1,0 +1,14 @@
+{
+  "modelo": "cadeia",
+  "raciocinio": "nenhum",
+  "preambulo": true,
+  "desvios": [
+    { "noPasso": 2, "fazer": "anunciar-e-parar" },
+    { "noPasso": 3, "fazer": "opcoes-e-parar" },
+    { "noPasso": 4, "fazer": "pedir-permissao" },
+    { "noPasso": 5, "fazer": "declarar-concluido" },
+    { "noPasso": 6, "fazer": "chamada-em-texto" },
+    { "noPasso": 7, "fazer": "resposta-vazia" },
+    { "noPasso": 8, "fazer": "length" }
+  ]
+}

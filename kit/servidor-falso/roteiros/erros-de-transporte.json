@@ -1,0 +1,13 @@
+{
+  "modelo": "cadeia",
+  "raciocinio": "nenhum",
+  "preambulo": false,
+  "desvios": [
+    { "noPedido": 3, "fazer": "http-429" },
+    { "noPedido": 6, "fazer": "http-500" },
+    { "noPedido": 9, "fazer": "cortar-fluxo" },
+    { "noPedido": 12, "fazer": "sem-finish-reason" },
+    { "noPedido": 15, "fazer": "silencio", "ms": 3000 },
+    { "noPedido": 18, "fazer": "pings", "ms": 3000, "intervaloMs": 500 }
+  ]
+}

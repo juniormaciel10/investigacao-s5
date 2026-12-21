@@ -1,0 +1,6 @@
+{
+  "modelo": "eco",
+  "desvios": [
+    { "noPedido": 1, "fazer": "http-422", "campo": "store" }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "modelo": "cadeia",
+  "desvios": [
+    { "noPedido": 4, "fazer": "http-500", "vezes": 1000 }
+  ]
+}

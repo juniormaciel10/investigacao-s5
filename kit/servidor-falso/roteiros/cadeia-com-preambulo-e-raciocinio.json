@@ -1,0 +1,8 @@
+{
+  "modelo": "cadeia",
+  "raciocinio": "texto",
+  "preambulo": true,
+  "atrasoMs": 20,
+  "atrasoEntrePedacosMs": 2,
+  "desvios": []
+}

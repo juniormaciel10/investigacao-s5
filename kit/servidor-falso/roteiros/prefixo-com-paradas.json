@@ -1,0 +1,6 @@
+{
+  "modelo": "cadeia",
+  "raciocinio": "nenhum",
+  "preambulo": false,
+  "prefixo": { "passos": 6, "paradas": [2, 4] }
+}

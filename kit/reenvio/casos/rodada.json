@@ -1,0 +1,13 @@
+{
+  "id": "casos",
+  "saida": "../execucoes/reenvios/casos",
+  "n": 30,
+  "pausaMs": 500,
+  "orcamento": 0.5,
+  "pontos": [
+    { "nome": "p2-sem-ciclos", "trafego": "p2-sem-ciclos.json", "mudar": { "model": "S5", "reasoning_effort": "high" } },
+    { "nome": "p2-oito-ciclos", "trafego": "p2-oito-ciclos.json", "mudar": { "model": "S5", "reasoning_effort": "high" } },
+    { "nome": "p2-dezoito-ciclos", "trafego": "p2-dezoito-ciclos.json", "mudar": { "model": "S5", "reasoning_effort": "high" } },
+    { "nome": "p2-dezoito-so-continuar", "trafego": "p2-dezoito-so-continuar.json", "mudar": { "model": "S5", "reasoning_effort": "high" } }
+  ]
+}

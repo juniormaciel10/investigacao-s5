@@ -1,0 +1,8 @@
+{
+  "modelo": "cadeia",
+  "raciocinio": "nenhum",
+  "preambulo": true,
+  "desvios": [
+    { "noPasso": 5, "fazer": "anunciar-e-parar" }
+  ]
+}

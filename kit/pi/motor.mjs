@@ -1,0 +1,475 @@
+// Motor da bancada sobre o Pi de verdade: um processo `pi --mode json` por mensagem do usuário,
+// com perfil, sessões e pasta de usuário isolados.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+import { lerChave } from '../comum/chave.mjs';
+import { criarPerfilPi, PROVEDOR } from './perfil.mjs';
+
+export const FERRAMENTAS_PADRAO = ['read', 'write', 'edit', 'ls', 'grep', 'find'];
+
+// Com extensões, uma lista de nomes em --tools deixaria de fora as ferramentas que elas registram.
+// Esta forma parte da seleção padrão do Pi (read, bash, edit, write e as ferramentas das extensões),
+// tira o shell e acrescenta as outras nativas.
+export const FERRAMENTAS_COM_EXTENSOES = ['-bash', '-powershell', '+ls', '+grep', '+find'];
+
+const NIVEIS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const NOME_DO_PACOTE = ['@earendil-works', 'pi-coding-agent'];
+
+// Variáveis do sistema que o processo do Pi recebe além de PATH e da chave.
+const VARIAVEIS_DE_SISTEMA = [
+  'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS',
+  'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'SHELL',
+];
+
+function ehWindows() {
+  return process.platform === 'win32';
+}
+
+function arquivoExiste(caminho) {
+  try {
+    return fs.statSync(caminho).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function acharNoPath(nome, ambiente) {
+  const chavePath = Object.keys(ambiente).find((k) => k.toUpperCase() === 'PATH');
+  const pastas = String(chavePath ? ambiente[chavePath] : '').split(path.delimiter).filter(Boolean);
+  const extensoes = ehWindows() ? ['.exe', '.cmd', '.bat', '.js'] : [''];
+  for (const pasta of pastas) {
+    for (const extensao of extensoes) {
+      const candidato = path.join(pasta, nome + extensao);
+      if (arquivoExiste(candidato)) return candidato;
+    }
+  }
+  return null;
+}
+
+// Acha, dentro de um atalho de texto (.cmd ou script de shell), o arquivo JavaScript que ele manda o node rodar.
+function javascriptDoAtalho(arquivo) {
+  let texto;
+  try {
+    texto = fs.readFileSync(arquivo, 'utf8').slice(0, 65536);
+  } catch {
+    return null;
+  }
+  if (texto.includes('\u0000')) return null;
+  const pasta = path.dirname(arquivo);
+  const achados = texto.match(/[^\s"'=]+\.[cm]?js\b/g) ?? [];
+  for (const achado of achados) {
+    const relativo = achado
+      .replace(/^%~dp0\\?/i, '')
+      .replace(/^%dp0%\\?/i, '')
+      .replace(/^\$\{?basedir\}?\//, '')
+      .replace(/^\$\(dirname[^)]*\)\//, '');
+    for (const forma of [relativo, relativo.replace(/\\/g, '/')]) {
+      const candidato = path.resolve(pasta, forma);
+      if (arquivoExiste(candidato)) return candidato;
+    }
+  }
+  return null;
+}
+
+// O instalador do Pi põe no PATH um lançador que abre a versão instalada em outro processo.
+// Quando é esse o caso, devolve a entrada da própria versão, para sobrar um processo só.
+function entradaAtrasDoLancador(arquivoJs) {
+  if (path.basename(arquivoJs) !== 'pi-launcher.js') return null;
+  try {
+    const raiz = path.join(path.dirname(path.dirname(arquivoJs)), 'install');
+    const versao = fs.readFileSync(path.join(raiz, 'current-version'), 'utf8').trim();
+    if (!/^[0-9A-Za-z._+-]+$/.test(versao) || versao === '.' || versao === '..') return null;
+    const pacote = path.join(raiz, 'releases', versao, 'node_modules', ...NOME_DO_PACOTE);
+    const dados = JSON.parse(fs.readFileSync(path.join(pacote, 'package.json'), 'utf8'));
+    const bin = typeof dados.bin === 'string' ? dados.bin : dados.bin?.pi;
+    if (!bin) return null;
+    const entrada = path.resolve(pacote, bin);
+    return arquivoExiste(entrada) ? entrada : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Descobre como abrir o Pi sem passar por shell.
+ * `binario` pode ser o nome de um comando no PATH, o caminho de um atalho ou de um executável,
+ * ou o caminho do arquivo JavaScript de entrada do Pi.
+ * Devolve { comando, argumentos, entrada }: `comando` e `argumentos` vão direto para spawn.
+ * Quando a entrada é um arquivo JavaScript, `comando` é o próprio node deste processo.
+ */
+export function resolverBinarioPi(binario = 'pi', ambiente = process.env) {
+  if (!binario || typeof binario !== 'string') throw new Error('`binario` precisa ser um texto.');
+  let arquivo = null;
+  if (binario.includes('/') || binario.includes('\\') || arquivoExiste(binario)) {
+    arquivo = path.resolve(binario);
+    if (!arquivoExiste(arquivo)) throw new Error(`Binário do Pi não encontrado: ${binario}`);
+  } else {
+    arquivo = acharNoPath(binario, ambiente);
+    if (!arquivo) throw new Error(`Comando "${binario}" não encontrado no PATH. Instale o Pi ou passe a opção \`binario\`.`);
+  }
+  try {
+    arquivo = fs.realpathSync(arquivo);
+  } catch {
+    // fica o caminho como veio
+  }
+  let js = null;
+  if (/\.[cm]?js$/i.test(arquivo)) {
+    js = arquivo;
+  } else if (!/\.exe$/i.test(arquivo)) {
+    const inicio = fs.readFileSync(arquivo).subarray(0, 200).toString('utf8');
+    if (/^#!.*\bnode\b/.test(inicio)) js = arquivo;
+    else js = javascriptDoAtalho(arquivo);
+  }
+  if (js) {
+    const entrada = entradaAtrasDoLancador(js) ?? js;
+    return { comando: process.execPath, argumentos: [entrada], entrada };
+  }
+  if (ehWindows() && /\.(cmd|bat)$/i.test(arquivo)) {
+    throw new Error(`Não achei o arquivo JavaScript de entrada dentro de ${path.basename(arquivo)}. Passe em \`binario\` o caminho do arquivo de entrada do Pi.`);
+  }
+  return { comando: arquivo, argumentos: [], entrada: arquivo };
+}
+
+/**
+ * Ambiente mínimo para o processo do Pi: PATH, variáveis de sistema, a chave e uma pasta de usuário vazia.
+ * Nenhuma variável PI_* do processo atual passa.
+ */
+export function montarAmbiente({ pastaCasa, chave, ambiente = process.env }) {
+  const novo = {};
+  for (const [nome, valor] of Object.entries(ambiente)) {
+    const maiusculo = nome.toUpperCase();
+    if (maiusculo === 'PATH' || VARIAVEIS_DE_SISTEMA.includes(maiusculo)) novo[nome] = valor;
+  }
+  const temp = path.join(pastaCasa, 'temp');
+  fs.mkdirSync(temp, { recursive: true });
+  novo.HOME = pastaCasa;
+  novo.USERPROFILE = pastaCasa;
+  novo.APPDATA = path.join(pastaCasa, 'AppData', 'Roaming');
+  novo.LOCALAPPDATA = path.join(pastaCasa, 'AppData', 'Local');
+  novo.XDG_CONFIG_HOME = path.join(pastaCasa, '.config');
+  novo.XDG_DATA_HOME = path.join(pastaCasa, '.local', 'share');
+  novo.XDG_CACHE_HOME = path.join(pastaCasa, '.cache');
+  novo.TEMP = temp;
+  novo.TMP = temp;
+  novo.TMPDIR = temp;
+  novo.NO_COLOR = '1';
+  novo.MARITACA_API_KEY = chave;
+  return novo;
+}
+
+// Acima deste tamanho a mensagem vai pela entrada padrão, para não bater no limite da linha de comando.
+const LIMITE_DA_MENSAGEM_EM_ARGUMENTO = 8000;
+
+/**
+ * Diz se a mensagem tem de ir pela entrada padrão em vez de ir como argumento.
+ * O Pi lê um argumento que começa com "@" como nome de arquivo, mesmo depois de "--".
+ */
+export function mensagemVaiPelaEntrada(mensagem) {
+  return mensagem.startsWith('@') || mensagem.length > LIMITE_DA_MENSAGEM_EM_ARGUMENTO;
+}
+
+/**
+ * Argumentos do Pi para uma mensagem. `continuar` acrescenta --continue (mensagens depois da primeira).
+ * Sem `mensagem`, a lista sai sem o texto, para ele ser escrito na entrada padrão do processo.
+ */
+export function montarArgumentos({ pastaPerfil, pastaSessoes, modelo, nivel, ferramentas, instrucoes, extensoes = [], continuar, mensagem }) {
+  const args = [
+    '--mode', 'json',
+    '--agent-dir', pastaPerfil,
+    '--session-dir', pastaSessoes,
+    '--no-extensions', '--no-skills', '--no-context-files', '--no-mcp',
+    '--no-prompt-templates', '--no-themes', '--offline', '--no-approve',
+    '--model', `${PROVEDOR}/${modelo}`,
+    '--thinking', nivel,
+    '--tools', ferramentas.join(','),
+  ];
+  if (instrucoes) args.push('--append-system-prompt', instrucoes);
+  for (const extensao of extensoes) args.push('-e', extensao);
+  if (continuar) args.push('--continue');
+  if (mensagem !== undefined && mensagem !== null) args.push('--', mensagem);
+  return args;
+}
+
+const FIM_NORMALIZADO = { stop: 'stop', toolUse: 'tool_calls', length: 'length', error: 'error', aborted: 'aborted' };
+
+/**
+ * Transforma a mensagem de assistente de um `message_end` do Pi numa resposta da interface de motor.
+ * `argumentos` de cada chamada sai como texto JSON.
+ */
+export function respostaDeMensagem(mensagem, duracaoMs = null) {
+  const blocos = Array.isArray(mensagem?.content) ? mensagem.content : [];
+  const texto = blocos.filter((b) => b?.type === 'text').map((b) => b.text ?? '').join('');
+  const chamadas = blocos
+    .filter((b) => b?.type === 'toolCall')
+    .map((b) => ({ id: b.id ?? null, nome: b.name ?? null, argumentos: typeof b.arguments === 'string' ? b.arguments : JSON.stringify(b.arguments ?? {}) }));
+  const uso = mensagem?.usage ?? {};
+  const bruto = mensagem?.stopReason ?? null;
+  const falhou = bruto === 'error' || bruto === 'aborted';
+  return {
+    texto,
+    chamadas,
+    finishReason: bruto === null ? null : (FIM_NORMALIZADO[bruto] ?? bruto),
+    finishReasonBruto: bruto,
+    uso: {
+      entrada: uso.input ?? 0,
+      cache: uso.cacheRead ?? 0,
+      saida: uso.output ?? 0,
+      raciocinio: uso.reasoning ?? uso.reasoningTokens ?? 0,
+    },
+    duracaoMs,
+    idResposta: mensagem?.responseId ?? null,
+    erro: falhou ? (mensagem?.errorMessage ?? bruto) : null,
+  };
+}
+
+/**
+ * Separa registros JSONL só por "\n", como a documentação do Pi manda, e aceita bytes cortados em qualquer ponto.
+ * Devolve { alimentar(bytes) -> objetos[], finalizar() -> objetos[] }. Linha que não é JSON é ignorada.
+ */
+export function criarLeitorJSONL() {
+  const decodificador = new StringDecoder('utf8');
+  let resto = '';
+  function separar(final) {
+    const saida = [];
+    let fim;
+    while ((fim = resto.indexOf('\n')) !== -1) {
+      const linha = resto.slice(0, fim);
+      resto = resto.slice(fim + 1);
+      interpretar(linha, saida);
+    }
+    if (final && resto.length > 0) {
+      interpretar(resto, saida);
+      resto = '';
+    }
+    return saida;
+  }
+  function interpretar(linha, saida) {
+    const limpa = linha.endsWith('\r') ? linha.slice(0, -1) : linha;
+    if (limpa.trim() === '') return;
+    try {
+      saida.push(JSON.parse(limpa));
+    } catch {
+      // linha que não é JSON não é registro
+    }
+  }
+  return {
+    alimentar(bytes) {
+      resto += typeof bytes === 'string' ? bytes : decodificador.write(bytes);
+      return separar(false);
+    },
+    finalizar() {
+      resto += decodificador.end();
+      return separar(true);
+    },
+  };
+}
+
+// Encerra o processo e os filhos dele.
+function matarArvore(filho) {
+  if (!filho || filho.pid === undefined) return;
+  if (ehWindows()) {
+    const raiz = process.env.SystemRoot ?? process.env.SYSTEMROOT;
+    const comando = raiz ? path.join(raiz, 'System32', 'taskkill.exe') : 'taskkill.exe';
+    spawnSync(comando, ['/PID', String(filho.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  } else {
+    try {
+      process.kill(-filho.pid, 'SIGKILL');
+    } catch {
+      // o grupo já acabou
+    }
+  }
+  try {
+    filho.kill('SIGKILL');
+  } catch {
+    // já acabou
+  }
+}
+
+function normalizarNivel(valor) {
+  if (valor === undefined || valor === null || valor === '') return 'high';
+  const nivel = valor === 'none' ? 'off' : String(valor);
+  if (!NIVEIS.includes(nivel)) throw new Error(`Nível de raciocínio desconhecido: ${valor}. Use um de: ${NIVEIS.join(', ')}.`);
+  return nivel;
+}
+
+/**
+ * Cria o motor. Opções comuns: { pastaTarefa, baseUrl, api, modelo, esforco, tetoPedidos, prazoMs, pastaRegistro }.
+ * Opções deste motor: nivel (padrão "high"; `esforco` vale quando `nivel` não vem), instrucoes (arquivo),
+ * extensoes (caminhos), ferramentas (lista para --tools), binario (padrão "pi"), compat (campos por cima
+ * dos de partida do perfil), modelos (lista para o perfil), baseExata (a base vai ao perfil como veio).
+ * prazoMs vale para cada chamada de `enviar`. tetoPedidos vale para a vida do motor.
+ */
+export async function criarMotor(opcoes = {}) {
+  const { pastaTarefa, baseUrl, api = 'chat', modelo = 'S5', tetoPedidos = 200, prazoMs = 20 * 60 * 1000 } = opcoes;
+  if (!pastaTarefa) throw new Error('criarMotor precisa de `pastaTarefa`.');
+  if (!baseUrl) throw new Error('criarMotor precisa de `baseUrl`.');
+  if (!fs.existsSync(pastaTarefa) || !fs.statSync(pastaTarefa).isDirectory()) throw new Error(`pastaTarefa não existe: ${pastaTarefa}`);
+  const nivel = normalizarNivel(opcoes.nivel ?? opcoes.esforco);
+  const extensoes = (opcoes.extensoes ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
+  const ferramentas = opcoes.ferramentas ?? (extensoes.length > 0 ? FERRAMENTAS_COM_EXTENSOES : FERRAMENTAS_PADRAO);
+  if (!Array.isArray(ferramentas) || ferramentas.length === 0) throw new Error('`ferramentas` precisa ser uma lista com pelo menos um nome.');
+  for (const extensao of extensoes) {
+    if (!extensao.startsWith('builtin:') && !fs.existsSync(extensao)) throw new Error(`Extensão não encontrada: ${extensao}`);
+  }
+  const instrucoes = opcoes.instrucoes ? path.resolve(opcoes.instrucoes) : null;
+  if (instrucoes && !arquivoExiste(instrucoes)) throw new Error(`Arquivo de instruções não encontrado: ${instrucoes}`);
+
+  const chave = lerChave();
+  const binario = resolverBinarioPi(opcoes.binario ?? 'pi');
+  const pastaRegistro = opcoes.pastaRegistro
+    ? path.resolve(opcoes.pastaRegistro)
+    : fs.mkdtempSync(path.join(os.tmpdir(), 'motor-pi-'));
+  fs.mkdirSync(pastaRegistro, { recursive: true });
+  const pastaPerfil = path.join(pastaRegistro, 'pi-perfil');
+  const pastaSessoes = path.join(pastaRegistro, 'pi-sessoes');
+  const pastaCasa = path.join(pastaRegistro, 'pi-casa');
+  fs.mkdirSync(pastaSessoes, { recursive: true });
+  fs.mkdirSync(pastaCasa, { recursive: true });
+  const modelos = opcoes.modelos ?? (['S5', 'S5-br-sp', 'S5-nano'].includes(modelo) ? undefined : [modelo]);
+  criarPerfilPi({ pasta: pastaPerfil, baseUrl, api, compat: opcoes.compat, baseExata: opcoes.baseExata === true, ...(modelos ? { modelos } : {}) });
+  const ambiente = montarAmbiente({ pastaCasa, chave });
+
+  let envios = 0;
+  let pedidos = 0;
+  let fechado = false;
+  let emCurso = null;
+
+  async function enviar(mensagem) {
+    if (fechado) throw new Error('Motor fechado.');
+    if (emCurso) throw new Error('Já há uma mensagem em curso neste motor.');
+    if (typeof mensagem !== 'string' || mensagem.length === 0) throw new Error('A mensagem precisa ser um texto não vazio.');
+    envios += 1;
+    const n = envios;
+    const pelaEntrada = mensagemVaiPelaEntrada(mensagem);
+    const argumentos = [
+      ...binario.argumentos,
+      ...montarArgumentos({
+        pastaPerfil, pastaSessoes, modelo, nivel, ferramentas, instrucoes, extensoes,
+        continuar: n > 1,
+        mensagem: pelaEntrada ? null : mensagem,
+      }),
+    ];
+    const arquivoEventos = path.join(pastaRegistro, `pi-eventos-${n}.jsonl`);
+    const arquivoErros = path.join(pastaRegistro, `pi-stderr-${n}.txt`);
+    const saidaEventos = fs.createWriteStream(arquivoEventos);
+
+    const respostas = [];
+    let inicioDaMensagem = null;
+    let assentou = false;
+    let abortado = false;
+    let motivo = null;
+    let errosTexto = '';
+
+    const promessa = new Promise((resolver) => {
+      const filho = spawn(binario.comando, argumentos, {
+        cwd: pastaTarefa,
+        env: ambiente,
+        stdio: [pelaEntrada ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        detached: !ehWindows(),
+      });
+      if (pelaEntrada) {
+        filho.stdin.on('error', () => {});
+        filho.stdin.end(mensagem);
+      }
+      const leitor = criarLeitorJSONL();
+      let terminou = false;
+
+      const relogio = setTimeout(() => {
+        if (terminou || motivo) return;
+        motivo = 'prazo';
+        matarArvore(filho);
+      }, prazoMs);
+
+      function tratar(evento) {
+        if (!evento || typeof evento !== 'object') return;
+        if (evento.type === 'message_start' && evento.message?.role === 'assistant') {
+          inicioDaMensagem = Date.now();
+        } else if (evento.type === 'message_end' && evento.message?.role === 'assistant') {
+          const duracao = inicioDaMensagem === null ? null : Date.now() - inicioDaMensagem;
+          inicioDaMensagem = null;
+          respostas.push(respostaDeMensagem(evento.message, duracao));
+          pedidos += 1;
+          if (pedidos >= tetoPedidos && !motivo && evento.message.stopReason === 'toolUse') {
+            motivo = 'teto';
+            matarArvore(filho);
+          }
+        } else if (evento.type === 'agent_settled') {
+          assentou = true;
+          abortado = evento.aborted === true;
+        }
+      }
+
+      filho.stdout.on('data', (bytes) => {
+        saidaEventos.write(bytes);
+        if (motivo) return;
+        for (const evento of leitor.alimentar(bytes)) tratar(evento);
+      });
+      filho.stderr.on('data', (bytes) => {
+        if (errosTexto.length < 200000) errosTexto += bytes.toString('utf8');
+      });
+
+      function concluir(codigo, erroDeAbertura) {
+        if (terminou) return;
+        terminou = true;
+        clearTimeout(relogio);
+        if (!motivo) for (const evento of leitor.finalizar()) tratar(evento);
+        saidaEventos.end(() => {
+          if (errosTexto) fs.writeFileSync(arquivoErros, errosTexto.split(chave).join('<chave>'));
+          resolver({ codigo, erroDeAbertura, filho });
+        });
+      }
+      filho.on('error', (erro) => concluir(null, erro));
+      filho.on('close', (codigo) => concluir(codigo, null));
+      emCurso = { filho };
+    });
+
+    const { codigo, erroDeAbertura } = await promessa;
+    emCurso = null;
+
+    const ultima = respostas[respostas.length - 1] ?? null;
+    let encerramento;
+    let erro = null;
+    if (motivo === 'prazo') {
+      encerramento = 'prazo';
+      erro = `Prazo de ${prazoMs} ms esgotado; o processo do Pi foi encerrado.`;
+    } else if (motivo === 'teto') {
+      encerramento = 'teto';
+      erro = `Teto de ${tetoPedidos} pedidos atingido; o processo do Pi foi encerrado.`;
+    } else if (erroDeAbertura) {
+      encerramento = 'erro';
+      erro = `Não foi possível abrir o Pi: ${erroDeAbertura.message}`;
+    } else if (ultima?.erro) {
+      encerramento = 'erro';
+      erro = ultima.erro;
+    } else if (!assentou || abortado || ultima === null) {
+      encerramento = 'erro';
+      const fimDoErro = errosTexto.split(chave).join('<chave>').trim().slice(-600);
+      erro = `O Pi saiu com código ${codigo} sem assentar.${fimDoErro ? ` Saída de erro: ${fimDoErro}` : ''}`;
+    } else {
+      encerramento = 'assentou';
+    }
+    return { respostas, ultimoTexto: ultima?.texto ?? '', encerramento, erro };
+  }
+
+  async function fechar() {
+    fechado = true;
+    if (emCurso) matarArvore(emCurso.filho);
+  }
+
+  return {
+    enviar,
+    fechar,
+    pastaRegistro,
+    pastaPerfil,
+    pastaSessoes,
+    comando: { comando: binario.comando, entrada: binario.entrada },
+    get pedidos() {
+      return pedidos;
+    },
+  };
+}

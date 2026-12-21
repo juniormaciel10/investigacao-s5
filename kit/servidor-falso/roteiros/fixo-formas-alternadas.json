@@ -1,0 +1,10 @@
+{
+  "modelo": "fixo",
+  "raciocinio": "nenhum",
+  "respostas": [
+    { "texto": "", "chamadas": [ { "nome": "read", "argumentos": { "path": "INICIO.txt" } } ] },
+    { "texto": "Vou ler o arquivo INICIO.txt.", "chamadas": [ { "nome": "read", "argumentos": { "path": "INICIO.txt" } } ] },
+    { "texto": "Vou abrir o próximo arquivo e seguir as instruções dele:", "chamadas": [] },
+    { "texto": "", "chamadas": [] }
+  ]
+}
