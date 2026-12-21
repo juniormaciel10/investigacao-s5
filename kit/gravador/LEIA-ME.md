@@ -163,7 +163,7 @@ const gravador = await iniciarGravador({
 ```
 
 - `aoTrocar` é chamado uma vez, na troca de destino, antes de o pedido ser reenviado ao destino seguinte.
-- `aoGravar` é chamado depois de cada arquivo gravado, antes de o cliente ver o fim da resposta.
+- `aoGravar` é chamado depois de cada tentativa de gravar o arquivo do pedido, antes de o cliente ver o fim da resposta. Ele é chamado também quando a gravação falha; nesse caso o erro da gravação vai para a saída de erro.
 - As duas funções rodam dentro do repasse: têm de ser rápidas e não podem esperar nada. Um erro dentro delas vai para a saída de erro e o repasse segue.
 
 A bancada usa os avisos para ligar a extensão de retomada do Pi na troca e para saber em que passo da tarefa cada resposta chegou (`bancada/LEIA-ME.md`, "Retomada"). Sem `avisos`, nada muda.

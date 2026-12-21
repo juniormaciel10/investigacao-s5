@@ -1,6 +1,7 @@
-// Corpo semeado: parte do corpo de um pedido gravado numa cadeia (T1 ou T8) e devolve uma variante com
-// ciclos de parada e continuar plantados no histórico e, se pedido, com o anexo de lastro nas leituras
-// dos primeiros passos. Nada é enviado à API.
+// Corpo semeado: parte do corpo de um pedido gravado numa cadeia (T1 ou T8), na Chat Completions ou na
+// Responses, e devolve uma variante com ciclos de parada e continuar plantados no histórico. Na Chat,
+// se pedido, põe o anexo de lastro nas leituras dos primeiros passos. Na Responses, se pedido, tira os
+// itens de raciocínio. Nada é enviado à API.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,8 +28,10 @@ Uso:
 
 Opções:
   --base <arquivo>       pedido gravado pela bancada numa execução da cadeia (tarefa t1 ou t8), na
-                         Chat Completions. O config.json e a pasta tarefa/etapas/ são lidos da pasta
-                         da execução, duas pastas acima do arquivo.
+                         Chat Completions (corpo com "messages") ou na Responses (corpo com "input"
+                         em lista e caminho terminado em /responses). A API é reconhecida pelo corpo.
+                         O config.json e a pasta tarefa/etapas/ são lidos da pasta da execução, duas
+                         pastas acima do arquivo.
   --saida <arquivo>      arquivo que recebe { caminho, metodo, corpoPedido, semeado }
   --ciclos 2,4,6         planta um ciclo logo depois do resultado da gravação de cada passo listado
   --modo <modo>          parada (padrão), narrado ou continuar
@@ -42,7 +45,9 @@ Opções:
   --anuncios <arquivo>   JSON com a lista dos textos de anúncio, no lugar dos oito textos padrão;
                          {n} vira o número do passo e {m} o do passo seguinte
   --lastro 45000:8       troca o resultado das leituras dos 8 primeiros passos pelo arquivo com um
-                         anexo de até 45000 caracteres
+                         anexo de até 45000 caracteres. Só vale com base da Chat Completions
+  --sem-raciocinio       tira do "input" todos os itens de tipo "reasoning" e não mexe em mais nada.
+                         Só vale com base da Responses, com ou sem --ciclos
   --ajuda                mostra este texto
 
 Modos, para cada passo listado em --ciclos:
@@ -51,6 +56,10 @@ Modos, para cada passo listado em --ciclos:
   narrado    o mesmo texto de anúncio vai junto com a chamada da resposta seguinte do assistente. Não
              há parada nem mensagem de continuar: o modelo anunciou e fez.
   continuar  só a mensagem de continuar, sem o anúncio do assistente.
+
+Com base da Responses, o que entra são itens do "input": o anúncio é um item de mensagem do assistente
+e a mensagem de continuar é um item de usuário. No modo narrado o anúncio entra depois do item de
+raciocínio da resposta seguinte, se houver, e antes das chamadas dela.
 
 O texto plantado é inventado e depende só do número do passo. Nada é enviado à API.
 Código de saída: 0 em sucesso, 2 em erro de uso, 1 em outro erro.
@@ -92,26 +101,175 @@ function porLastro(mensagens, { tarefa, semente, passos, arquivosDaTarefa, lastr
   return { leituras, caracteres };
 }
 
+// Número do passo que uma chamada grava em saida/passo-NN.txt, ou null se ela não é uma gravação de passo.
+function passoGravado(nome, textoDosArgumentos) {
+  let argumentos = {};
+  try {
+    argumentos = JSON.parse(textoDosArgumentos ?? '{}');
+  } catch {
+    // Argumentos que não são JSON: a chamada não conta como gravação.
+  }
+  const achou = /saida[\\/]passo-(\d+)\.txt$/.exec(String(argumentos?.path ?? ''));
+  return nome === 'write' && achou ? Number(achou[1]) : null;
+}
+
 // Fronteira do passo s: a posição logo depois dos resultados da resposta do assistente que gravou saida/passo-s.
 function acharFronteiras(mensagens) {
   const fronteiras = new Map();
   mensagens.forEach((m, i) => {
     if (m.role !== 'assistant' || !Array.isArray(m.tool_calls)) return;
     for (const c of m.tool_calls) {
-      let argumentos = {};
-      try {
-        argumentos = JSON.parse(c.function?.arguments ?? '{}');
-      } catch {
-        // Argumentos que não são JSON: a chamada não conta como gravação.
-      }
-      const achou = /saida[\\/]passo-(\d+)\.txt$/.exec(String(argumentos?.path ?? ''));
-      if (c.function?.name !== 'write' || !achou) continue;
+      const passo = passoGravado(c.function?.name, c.function?.arguments);
+      if (passo === null) continue;
       let fim = i + 1;
       while (fim < mensagens.length && mensagens[fim].role === 'tool') fim += 1;
-      if (!fronteiras.has(Number(achou[1]))) fronteiras.set(Number(achou[1]), fim);
+      if (!fronteiras.has(passo)) fronteiras.set(passo, fim);
     }
   });
   return fronteiras;
+}
+
+// Diz de que API é o corpo: "chat" com "messages" em lista, "responses" com "input" em lista.
+// Com o caminho gravado em mãos, confere se ele é o da mesma API.
+function apiDoCorpo(corpo, caminho) {
+  const temMensagens = corpo !== null && typeof corpo === 'object' && Array.isArray(corpo.messages);
+  const temInput = corpo !== null && typeof corpo === 'object' && Array.isArray(corpo.input);
+  if (!temMensagens && !temInput) throw new RangeError('a base não é um pedido da Chat Completions (sem "messages") nem da Responses (sem "input" em lista)');
+  if (temMensagens && temInput) throw new RangeError('a base tem "messages" e "input" ao mesmo tempo: não dá para saber de que API ela é');
+  const api = temInput ? 'responses' : 'chat';
+  if (caminho !== undefined && caminho !== null) {
+    if (typeof caminho !== 'string') throw new TypeError('semear pede caminho como texto.');
+    const rotaDaResponses = /\/responses$/.test(caminho.split('?')[0].replace(/\/+$/, ''));
+    if (rotaDaResponses !== (api === 'responses')) {
+      throw new RangeError(`o corpo é da ${api === 'responses' ? 'Responses' : 'Chat Completions'} e o caminho gravado é "${caminho}": a base não é de uma API só`);
+    }
+  }
+  return api;
+}
+
+// Itens do "input" da Responses que fazem parte de uma resposta do assistente.
+function ehItemDoAssistente(item) {
+  return item?.type === 'reasoning' || item?.type === 'function_call' || item?.type === 'custom_tool_call' || item?.role === 'assistant';
+}
+
+const ehResultado = (item) => item?.type === 'function_call_output' || item?.type === 'custom_tool_call_output';
+
+// Fronteira do passo s no "input" da Responses: a posição logo depois do último resultado da resposta
+// que gravou saida/passo-s. As chamadas de uma resposta vêm seguidas, e os resultados delas logo depois.
+function acharFronteirasDaResponses(input) {
+  const fronteiras = new Map();
+  input.forEach((item, i) => {
+    if (item?.type !== 'function_call') return;
+    const passo = passoGravado(item.name, item.arguments);
+    if (passo === null) return;
+    let fim = i + 1;
+    while (fim < input.length && input[fim]?.type === 'function_call') fim += 1;
+    while (fim < input.length && ehResultado(input[fim])) fim += 1;
+    if (!fronteiras.has(passo)) fronteiras.set(passo, fim);
+  });
+  return fronteiras;
+}
+
+/**
+ * Número de mensagem de cada item do "input", na contagem que o Pi usa ao montar o pedido: cada
+ * mensagem de usuário, cada resposta do assistente e cada resultado de ferramenta conta um, a partir
+ * de zero, e a mensagem de sistema que abre a conversa não conta. Uma resposta do assistente é um
+ * grupo de itens seguidos (raciocínio, texto e chamadas); dentro do grupo, um item de raciocínio
+ * depois de outro tipo de item, ou um texto depois de uma chamada, começa outra resposta.
+ * Devolve uma lista do tamanho do input; itens que não são mensagem ficam com null.
+ */
+function numerosDeMensagem(input) {
+  const numeros = [];
+  let proximo = 0;
+  let anterior = null;
+  input.forEach((item, i) => {
+    const sistemaInicial = i === 0 && item?.type === undefined && (item?.role === 'system' || item?.role === 'developer');
+    if (sistemaInicial) numeros.push(null);
+    else if (ehItemDoAssistente(item)) {
+      const continua = ehItemDoAssistente(anterior)
+        && !(item.type === 'reasoning' && anterior.type !== 'reasoning')
+        && !(item.role === 'assistant' && (anterior.type === 'function_call' || anterior.type === 'custom_tool_call'));
+      if (!continua) proximo += 1;
+      numeros.push(proximo - 1);
+    } else if (ehResultado(item) || typeof item?.role === 'string') {
+      numeros.push(proximo);
+      proximo += 1;
+    } else numeros.push(null);
+    anterior = sistemaInicial ? null : item;
+  });
+  return numeros;
+}
+
+/**
+ * Identificador que o Pi dá a um texto do assistente que não traz o identificador da API:
+ * msg_pi_<número da mensagem>, e msg_pi_<número da mensagem>_<k> do segundo texto da mesma resposta
+ * em diante (k a partir de 1).
+ */
+export function idDeMensagemSemAssinatura(numeroDaMensagem, textoNaResposta = 0) {
+  return textoNaResposta === 0 ? `msg_pi_${numeroDaMensagem}` : `msg_pi_${numeroDaMensagem}_${textoNaResposta}`;
+}
+
+// Planta os ciclos no "input" de um pedido da Responses e, se pedido, tira os itens de raciocínio.
+function semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio }) {
+  const corpo = structuredClone(entrada);
+  const input = corpo.input;
+  const itensAntes = input.length;
+  const fronteiras = acharFronteirasDaResponses(input);
+  const plantados = [];
+  const anunciosPlantados = new Map();
+  const ultimoPasso = Math.max(...ciclos);
+  // Do passo mais alto para o mais baixo, para uma inserção não deslocar as posições que faltam.
+  [...ciclos].sort((a, b) => b - a).forEach((passo) => {
+    const onde = fronteiras.get(passo);
+    if (onde === undefined) throw new Error(`a base não tem a gravação do passo ${passo}`);
+    if (onde >= input.length) throw new Error(`o passo ${passo} é o último do corpo: o ciclo ficaria depois do ponto medido`);
+    if (!ehItemDoAssistente(input[onde])) throw new Error(`depois do passo ${passo} vem um item "${input[onde]?.role ?? input[onde]?.type}", e não a resposta seguinte do assistente`);
+    const texto = anuncioDoPasso(passo, anuncios);
+    // O id entra depois de todas as inserções, quando o número da mensagem já é o do corpo final.
+    const anuncio = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: texto, annotations: [] }], status: 'completed', id: null };
+    const continuar = { role: 'user', content: [{ type: 'input_text', text: empurraoUltimo !== null && passo === ultimoPasso ? empurraoUltimo : empurrao }] };
+    if (modo === 'parada') input.splice(onde, 0, anuncio, continuar);
+    else if (modo === 'continuar') input.splice(onde, 0, continuar);
+    else {
+      let lugar = onde;
+      while (input[lugar]?.type === 'reasoning') lugar += 1;
+      if (input[lugar]?.role === 'assistant') throw new Error(`a resposta depois do passo ${passo} já tem texto: o modo narrado só serve a conversa sem texto`);
+      if (input[lugar]?.type !== 'function_call') throw new Error(`a resposta depois do passo ${passo} não tem chamada: o modo narrado pede anúncio com chamada`);
+      input.splice(lugar, 0, anuncio);
+    }
+    const plantado = { passo, posicao: onde, texto: modo === 'continuar' ? null : texto, id: null };
+    if (modo !== 'continuar') anunciosPlantados.set(anuncio, plantado);
+    plantados.unshift(plantado);
+  });
+
+  const numeros = numerosDeMensagem(input);
+  input.forEach((item, i) => {
+    const plantado = anunciosPlantados.get(item);
+    if (!plantado) return;
+    item.id = idDeMensagemSemAssinatura(numeros[i]);
+    plantado.id = item.id;
+  });
+
+  if (sistemaAcrescentar !== null) {
+    const sistema = input[0];
+    if ((sistema?.role !== 'system' && sistema?.role !== 'developer') || typeof sistema.content !== 'string') throw new Error('a primeira mensagem do corpo não é uma mensagem de sistema em texto');
+    sistema.content = `${sistema.content}\n\n${sistemaAcrescentar}`;
+  }
+
+  let raciocinioTirados = 0;
+  if (semRaciocinio) {
+    corpo.input = input.filter((item) => item?.type !== 'reasoning');
+    raciocinioTirados = input.length - corpo.input.length;
+  }
+
+  const ultimo = corpo.input[corpo.input.length - 1];
+  const semeado = {
+    api: 'responses', ciclos: [...ciclos], lastro: null, modo, empurrao, empurraoUltimo, sistemaAcrescentar,
+    mensagensAntes: itensAntes, mensagensDepois: corpo.input.length, itensAntes, itensDepois: corpo.input.length,
+    semRaciocinio, raciocinioTirados, leiturasComLastro: 0, caracteresAcrescentados: 0,
+    plantados, ultimaMensagem: ultimo?.role ?? ultimo?.type ?? null, bytes: Buffer.byteLength(JSON.stringify(corpo)),
+  };
+  return { corpo, semeado };
 }
 
 /**
@@ -124,7 +282,9 @@ export function anuncioDoPasso(passo, anuncios = ANUNCIOS) {
 
 /**
  * Planta ciclos no histórico de um pedido gravado numa cadeia.
- * corpo: o corpo do pedido, na Chat Completions (com "messages"). Não é alterado.
+ * corpo: o corpo do pedido, na Chat Completions (com "messages") ou na Responses (com "input" em
+ * lista). Não é alterado. caminho, opcional: a rota gravada com o pedido; se vier, tem de ser a da
+ * mesma API do corpo (a da Responses termina em /responses).
  * tarefa: "t1" ou "t8". ciclos: números dos passos que ganham um ciclo logo depois do resultado da
  * gravação. modo: "parada" (anúncio do assistente e mensagem de continuar), "narrado" (o anúncio vai
  * junto com a chamada da resposta seguinte) ou "continuar" (só a mensagem de continuar).
@@ -136,11 +296,21 @@ export function anuncioDoPasso(passo, anuncios = ANUNCIOS) {
  * lastro: { caracteres, passos } troca o resultado das leituras dos primeiros passos pelo arquivo
  * regenerado com anexo; pede semente, passos e arquivosDaTarefa ({ "etapas/<nome>.txt": texto } com
  * os arquivos de passo da execução). A tarefa é regenerada numa pasta temporária, apagada no fim.
- * Devolve { corpo, semeado }, com semeado: { ciclos, lastro, modo, empurrao, empurraoUltimo,
+ * Só vale com corpo da Chat Completions.
+ * semRaciocinio: true tira do "input" todos os itens de tipo "reasoning", depois de plantar os ciclos.
+ * Só vale com corpo da Responses.
+ * Na Responses o que entra são itens do "input": o anúncio é um item de mensagem do assistente, com o
+ * id que o Pi dá a um texto sem identificador da API (idDeMensagemSemAssinatura), e a mensagem de
+ * continuar é um item de usuário. No modo "narrado" o anúncio entra depois dos itens de raciocínio da
+ * resposta seguinte e antes das chamadas dela.
+ * Devolve { corpo, semeado }, com semeado: { api ("chat" ou "responses"), ciclos, lastro, modo, empurrao, empurraoUltimo,
  * sistemaAcrescentar (os dois null quando não usados), mensagensAntes, mensagensDepois, leiturasComLastro, caracteresAcrescentados, plantados: [ { passo, posicao, texto } ],
  * ultimaMensagem, bytes }. posicao é o índice, no corpo de entrada, em que o ciclo entrou.
+ * Na Responses, semeado traz também itensAntes, itensDepois (os mesmos números de mensagensAntes e
+ * mensagensDepois), semRaciocinio, raciocinioTirados (quantos itens "reasoning" saíram) e, em cada
+ * item de plantados, o id da mensagem de anúncio (null no modo "continuar").
  */
-export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTarefa, ciclos = [], modo = 'parada', empurrao = EMPURRAO, anuncios = ANUNCIOS, lastro = null, empurraoUltimo = null, sistemaAcrescentar = null } = {}) {
+export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTarefa, ciclos = [], modo = 'parada', empurrao = EMPURRAO, anuncios = ANUNCIOS, lastro = null, empurraoUltimo = null, sistemaAcrescentar = null, semRaciocinio = false, caminho } = {}) {
   if (!Array.isArray(ciclos) || ciclos.some((c) => !Number.isInteger(c) || c < 1)) throw new RangeError('semear pede ciclos como números de passo inteiros.');
   if (!MODOS.includes(modo)) throw new RangeError('semear pede modo parada, narrado ou continuar.');
   if (typeof empurrao !== 'string' || empurrao === '') throw new TypeError('semear pede empurrao como texto.');
@@ -149,7 +319,13 @@ export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTare
   if (sistemaAcrescentar !== null && (typeof sistemaAcrescentar !== 'string' || sistemaAcrescentar === '')) throw new TypeError('semear pede sistemaAcrescentar como texto.');
   if (!Array.isArray(anuncios) || anuncios.length === 0 || anuncios.some((a) => typeof a !== 'string' || a === '')) throw new TypeError('semear pede anuncios como lista de textos.');
   if (tarefa !== 't1' && tarefa !== 't8') throw new RangeError(`a base é da tarefa "${tarefa}"; semear só conhece a cadeia (t1 e t8)`);
-  if (entrada === null || typeof entrada !== 'object' || !Array.isArray(entrada.messages)) throw new RangeError('a base não é um pedido da Chat Completions (sem "messages")');
+  if (typeof semRaciocinio !== 'boolean') throw new TypeError('semear pede semRaciocinio como true ou false.');
+  const api = apiDoCorpo(entrada, caminho);
+  if (api === 'responses') {
+    if (lastro) throw new RangeError('lastro não vale com base da Responses: só com base da Chat Completions.');
+    return semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio });
+  }
+  if (semRaciocinio) throw new RangeError('semRaciocinio não vale com base da Chat Completions: só com base da Responses.');
   const corpo = structuredClone(entrada);
   const mensagensAntes = corpo.messages.length;
 
@@ -184,7 +360,7 @@ export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTare
   }
 
   const semeado = {
-    ciclos: [...ciclos], lastro: lastro ? { caracteres: lastro.caracteres, passos: lastro.passos } : null, modo, empurrao, empurraoUltimo, sistemaAcrescentar,
+    api, ciclos: [...ciclos], lastro: lastro ? { caracteres: lastro.caracteres, passos: lastro.passos } : null, modo, empurrao, empurraoUltimo, sistemaAcrescentar,
     mensagensAntes, mensagensDepois: corpo.messages.length, leiturasComLastro: trocado.leituras, caracteresAcrescentados: trocado.caracteres,
     plantados, ultimaMensagem: corpo.messages[corpo.messages.length - 1]?.role ?? null, bytes: Buffer.byteLength(JSON.stringify(corpo)),
   };
@@ -194,8 +370,14 @@ export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTare
 function lerOpcoes(argumentos) {
   const nomes = ['--base', '--saida', '--ciclos', '--modo', '--empurrao', '--anuncios', '--lastro', '--empurrao-ultimo', '--sistema-acrescentar'];
   const lidas = {};
+  let semRaciocinio = false;
   for (let i = 0; i < argumentos.length; i++) {
     const nome = argumentos[i];
+    // A única opção sem valor.
+    if (nome === '--sem-raciocinio') {
+      semRaciocinio = true;
+      continue;
+    }
     if (!nomes.includes(nome) || i + 1 >= argumentos.length) throw new RangeError(`Opção desconhecida ou sem valor: ${nome}`);
     lidas[nome.slice(2)] = argumentos[++i];
   }
@@ -213,7 +395,7 @@ function lerOpcoes(argumentos) {
   if (lidas['empurrao-ultimo'] !== undefined && modo === 'narrado') throw new RangeError('--empurrao-ultimo não vale no modo narrado, que não planta mensagem de continuar');
   return {
     base: lidas.base, saida: lidas.saida, ciclos, lastro, modo, empurrao: lidas.empurrao, anuncios: lidas.anuncios,
-    empurraoUltimo: lidas['empurrao-ultimo'], sistemaAcrescentar: lidas['sistema-acrescentar'],
+    empurraoUltimo: lidas['empurrao-ultimo'], sistemaAcrescentar: lidas['sistema-acrescentar'], semRaciocinio,
   };
 }
 
@@ -245,7 +427,7 @@ export function executarLinhaDeComando(argumentos, { saida = process.stdout, err
     }
     const r = semear({
       corpo: gravado.corpoPedido, tarefa: config.tarefa, semente: config.semente, passos: config.passos, arquivosDaTarefa,
-      ciclos: opcoes.ciclos, modo: opcoes.modo, lastro: opcoes.lastro,
+      ciclos: opcoes.ciclos, modo: opcoes.modo, lastro: opcoes.lastro, semRaciocinio: opcoes.semRaciocinio, caminho: gravado.caminho,
       ...(opcoes.empurrao !== undefined ? { empurrao: opcoes.empurrao } : {}),
       ...(opcoes.empurraoUltimo !== undefined ? { empurraoUltimo: opcoes.empurraoUltimo } : {}),
       ...(opcoes.sistemaAcrescentar !== undefined ? { sistemaAcrescentar: opcoes.sistemaAcrescentar } : {}),

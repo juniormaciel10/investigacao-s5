@@ -15,7 +15,7 @@ export default function (pi: ExtensionAPI) {
   const config = lerConfiguracao(process.env);
 
   // Novas tentativas já feitas para a parada em curso. Volta a zero quando o modelo chama ferramenta
-  // e a cada mensagem nova do usuário.
+  // e a cada novo pedido do usuário que inicia o agente.
   let feitas = 0;
   // Verdadeiro entre a decisão de refazer no modo "obrigar" e o pedido seguinte ao modelo.
   let obrigarProximo = false;

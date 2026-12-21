@@ -167,7 +167,7 @@ Configuração, só por variáveis de ambiente:
 
 O gatilho `qualquer` refaz também a resposta final da tarefa, até o limite. Ele serve para medir o teto do efeito, com a classificação fora da conta.
 
-A contagem de tentativas volta a zero quando o modelo chama uma ferramenta e a cada mensagem nova do usuário.
+A contagem de tentativas volta a zero quando o modelo chama uma ferramenta e a cada novo pedido do usuário que inicia o agente. Uma mensagem que entra pela fila durante o turno não zera a contagem.
 
 Cada linha do registro:
 
@@ -177,7 +177,7 @@ Cada linha do registro:
   "novaComChamada": true, "novaFinishReason": "toolUse" }
 ```
 
-`texto` guarda os primeiros 200 caracteres da resposta descartada. `motivo` é `vazia`, `termina-em-dois-pontos`, `verbo-de-intencao` ou `qualquer`. `novaComChamada` diz se a resposta nova veio com chamada de ferramenta; fica `null` se o turno acabou sem resposta nova (erro ou interrupção). A linha é gravada quando a resposta nova chega.
+`texto` guarda os primeiros 200 caracteres da resposta descartada. `motivo` é `vazia`, `termina-em-dois-pontos`, `verbo-de-intencao` ou `qualquer`. `novaComChamada` diz se a resposta nova veio com chamada de ferramenta. Ela fica `null`, junto com `novaFinishReason`, se o turno acabou sem resposta nova. Se o Pi emitir o fim do turno para uma resposta com erro, a linha sai com `novaComChamada: false` e com o `novaFinishReason` do erro. A linha é gravada quando a resposta nova chega.
 
 O que a extensão não faz:
 
@@ -186,6 +186,8 @@ O que a extensão não faz:
 - Não age em resposta com erro, cortada por limite ou interrompida, nem quando há mensagem na fila do Pi.
 - Não sabe se a tarefa acabou. Um modelo que declara a tarefa concluída no meio dela passa sem intervenção.
 - Não acompanha as repetições do próprio Pi. No modo `obrigar`, o `tool_choice` vai só no primeiro envio da nova tentativa. Se o serviço responder com erro e o Pi repetir esse pedido, a repetição sai sem o campo.
+- Não grava a linha de uma intervenção antes de saber o desfecho dela. A linha só é gravada quando a resposta nova chega ou quando o agente assenta. Se o processo do Pi for encerrado à força com uma intervenção pendente, a linha dela não é gravada.
+- Não escolhe qual pedido leva o `tool_choice`. No modo `obrigar`, a marca vale para o próximo pedido ao provedor, seja qual for. Se outro pedido sair antes da nova tentativa (uma compactação, ou uma mensagem que entrou na fila), é ele que leva o campo.
 
 Pelo motor:
 

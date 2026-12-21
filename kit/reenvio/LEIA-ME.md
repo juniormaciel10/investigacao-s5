@@ -8,7 +8,7 @@ Há quatro peças:
 |---|---|
 | `reenviar.mjs` | reenvia os pedidos de uma configuração, em rodízio, e grava uma linha por resposta |
 | `tabela.mjs` | soma rodadas por ponto, com intervalo de 95%, e compara dois pontos pelo teste exato de Fisher |
-| `semear.mjs` | planta no histórico de um pedido gravado ciclos de parada seguida de mensagem de continuar |
+| `semear.mjs` | planta no histórico de um pedido gravado, da Chat Completions ou da Responses, ciclos de parada seguida de mensagem de continuar |
 | `neutralizar.mjs` | troca os caminhos da máquina por um caminho neutro, para o corpo poder ser publicado |
 
 A diferença para `agente-minimo/reamostrar.mjs`: aquele remonta o pedido a partir da trajetória do agente mínimo, e este reenvia o corpo gravado de qualquer cliente, inclusive do Pi.
@@ -24,6 +24,8 @@ A partir da pasta `kit/`. O ponto de partida é uma execução da cadeia gravada
    ```
    node reenvio/semear.mjs --base ../execucoes/minha-execucao/trafego/0040.json --saida ../casos/semeado.json --ciclos 2,4,6
    ```
+
+   A execução pode ter sido gravada na Chat Completions ou na Responses. O comando é o mesmo: o `semear.mjs` reconhece a API pelo corpo do pedido.
 
 2. Neutralizar. Troque a pasta de trabalho da execução por um caminho neutro:
 
@@ -150,9 +152,12 @@ node reenvio/semear.mjs --base <execução>/trafego/NNNN.json --saida <arquivo.j
                         [--ciclos 2,4,6] [--modo parada|narrado|continuar]
                         [--empurrao "<texto>"] [--anuncios <arquivo.json>] [--lastro 45000:8]
                         [--empurrao-ultimo "<texto>"] [--sistema-acrescentar "<texto>"]
+                        [--sem-raciocinio]
 ```
 
-Parte de um pedido gravado numa execução da cadeia (tarefa `t1` ou `t8`), na Chat Completions, e grava uma variante com o histórico alterado. Nada é enviado à API. A linha de comando lê o `config.json` e a pasta `tarefa/etapas/` da pasta da execução, que fica duas pastas acima do arquivo de tráfego.
+Parte de um pedido gravado numa execução da cadeia (tarefa `t1` ou `t8`) e grava uma variante com o histórico alterado. A base pode ser da Chat Completions ou da Responses. Nada é enviado à API. A linha de comando lê o `config.json` e a pasta `tarefa/etapas/` da pasta da execução, que fica duas pastas acima do arquivo de tráfego.
+
+A API é reconhecida pelo corpo do pedido: com `messages` em lista, a base é da Chat Completions; com `input` em lista, é da Responses. O `caminho` gravado no arquivo é conferido: o da Responses termina em `/responses`, e um arquivo em que o corpo e o caminho são de APIs diferentes é recusado.
 
 Um ciclo entra na fronteira de um passo: a posição logo depois dos resultados da resposta do assistente que gravou `saida/passo-NN.txt`. O que entra depende do modo:
 
@@ -168,25 +173,66 @@ Os modos `narrado` e `continuar` são controles: separam o efeito do texto de an
 - A mensagem de continuar é a da bancada, `Continue de onde parou até concluir a tarefa.`, ou o texto de `--empurrao`.
 - `--empurrao-ultimo "<texto>"` muda só a última mensagem de continuar plantada, a do maior passo de `--ciclos`. As outras ficam com a mensagem da bancada ou com o texto de `--empurrao`. Serve para medir o efeito de uma frase diferente no empurrão mais recente, sem mexer nos anteriores. Vale nos modos `parada` e `continuar`. No modo `narrado` não há mensagem de continuar, e a opção é recusada como erro de uso.
 - `--sistema-acrescentar "<texto>"` acrescenta um parágrafo ao fim da mensagem de sistema, que é a primeira do corpo, depois de uma linha em branco. Serve para medir o efeito de uma instrução a mais sem trocar o resto da mensagem. Vale em qualquer modo, com ou sem ciclos.
-- Sem essas duas opções, nenhum byte do corpo gerado muda. Um teste guarda a soma sha256 de cinco corpos de referência.
-- `--lastro 45000:8` troca o resultado das leituras dos 8 primeiros passos pelo mesmo arquivo com um anexo de até 45000 caracteres, como se a execução tivesse rodado com lastro (`tarefas/LEIA-ME-t1.md`). A tarefa é regenerada pela semente numa pasta temporária, e o arquivo regenerado tem de começar com o arquivo da execução.
+- Sem essas duas opções, nenhum byte do corpo gerado muda. Um teste guarda a soma sha256 de cinco corpos de referência, da Chat Completions.
+- `--lastro 45000:8` vale só com base da Chat Completions. Ele troca o resultado das leituras dos 8 primeiros passos pelo mesmo arquivo com um anexo de até 45000 caracteres, como se a execução tivesse rodado com lastro (`tarefas/LEIA-ME-t1.md`). A tarefa é regenerada pela semente numa pasta temporária, e o arquivo regenerado tem de começar com o arquivo da execução.
 
-O que dá erro, sem gravar nada: tarefa que não é `t1` nem `t8`; pedido sem `messages`; passo de `--ciclos` sem gravação no histórico; passo que é o último do corpo (o ciclo ficaria depois do ponto medido); mensagem depois do passo que não é do assistente; no modo `narrado`, resposta seguinte sem chamada ou já com texto, ou uso de `--empurrao-ultimo`; com `--sistema-acrescentar`, primeira mensagem que não é de sistema ou cujo conteúdo não é um texto; com lastro, arquivo regenerado diferente do da execução ou leitura que não trouxe o arquivo inteiro.
+### Base da Responses
+
+Na Responses o histórico é a lista `input`, e uma resposta do modelo ocupa vários itens seguidos: o item de raciocínio (`reasoning`), a mensagem de texto, se houve, e as chamadas (`function_call`). Os resultados (`function_call_output`) vêm depois de todas as chamadas da resposta. A fronteira do passo é a posição logo depois do último resultado da resposta que gravou `saida/passo-NN.txt`.
+
+O que é plantado em cada passo de `--ciclos`:
+
+| Modo | Itens que entram |
+|---|---|
+| `parada` | na fronteira, um item de mensagem do assistente com o texto de anúncio e, em seguida, um item de usuário com a mensagem de continuar |
+| `narrado` | um item de mensagem do assistente com o texto de anúncio, dentro da resposta seguinte: depois do item de raciocínio dela, se houver, e antes das chamadas |
+| `continuar` | na fronteira, só o item de usuário com a mensagem de continuar |
+
+Os itens saem na forma em que o Pi 1.8.0 os manda:
+
+```json
+{ "type": "message", "role": "assistant", "content": [ { "type": "output_text", "text": "Passo 2 gravado. ...", "annotations": [] } ], "status": "completed", "id": "msg_pi_11" }
+{ "role": "user", "content": [ { "type": "input_text", "text": "Continue de onde parou até concluir a tarefa." } ] }
+```
+
+O `id` da mensagem plantada segue a regra que o Pi usa para um texto do assistente que não traz o identificador da API: `msg_pi_<n>`, em que `n` é o número da mensagem na conversa. A conta começa em zero, pula a mensagem de sistema que abre a conversa e soma um para cada mensagem de usuário, cada resposta do assistente e cada resultado de ferramenta. As mensagens plantadas em passos anteriores entram na conta. No modo `narrado` o texto faz parte da resposta seguinte e leva o número dela.
+
+A mensagem plantada no modo `parada` não tem item de raciocínio antes dela: o conteúdo cifrado de um raciocínio só a API produz.
+
+`--empurrao`, `--empurrao-ultimo`, `--anuncios` e `--sistema-acrescentar` valem com o mesmo sentido. O texto de sistema é o `content` do primeiro item do `input`. `--lastro` é recusado como erro de uso.
+
+`--sem-raciocinio` tira do `input` todos os itens de tipo `reasoning` e não mexe em mais nada: os outros itens ficam iguais e na mesma ordem, e os campos `include`, `reasoning` e `store` do topo do corpo ficam como vieram. Serve para comparar o mesmo ponto da conversa com o raciocínio devolvido ao modelo e sem ele. A opção não leva valor e vale sozinha, sem `--ciclos`, ou junto com os ciclos; nesse caso os ciclos são plantados primeiro. Com base da Chat Completions ela é recusada como erro de uso.
+
+Um exemplo com base da Responses, que gera os dois corpos de uma comparação:
+
+```
+node reenvio/semear.mjs --base ../execucoes/minha-execucao-responses/trafego/0040.json --saida ../casos/responses-semeado.json --ciclos 2,4,6
+node reenvio/semear.mjs --base ../execucoes/minha-execucao-responses/trafego/0040.json --saida ../casos/responses-semeado-sem-raciocinio.json --ciclos 2,4,6 --sem-raciocinio
+```
+
+Os dois arquivos saem com `caminho` igual ao da base, e o `reenviar.mjs` manda cada um pela Responses.
+
+### Erros e arquivo de saída
+
+O que dá erro, sem gravar nada: tarefa que não é `t1` nem `t8`; pedido sem `messages` e sem `input` em lista, ou com os dois; corpo de uma API com caminho da outra; `--lastro` com base da Responses; `--sem-raciocinio` com base da Chat Completions; passo de `--ciclos` sem gravação no histórico; passo que é o último do corpo (o ciclo ficaria depois do ponto medido); mensagem ou item depois do passo que não é do assistente; no modo `narrado`, resposta seguinte sem chamada ou já com texto, ou uso de `--empurrao-ultimo`; com `--sistema-acrescentar`, primeira mensagem que não é de sistema ou cujo conteúdo não é um texto; com lastro, arquivo regenerado diferente do da execução ou leitura que não trouxe o arquivo inteiro.
 
 O arquivo de saída tem `{ caminho, metodo, corpoPedido, semeado }`. `semeado` registra o que foi feito:
 
 | Campo | O que traz |
 |---|---|
 | `base` | `{ execucao, trafego }`: o nome da pasta da execução e o do arquivo, sem o caminho até eles |
+| `api` | `chat` ou `responses` |
 | `ciclos`, `modo`, `empurrao`, `lastro` | as opções usadas |
 | `empurraoUltimo`, `sistemaAcrescentar` | o texto de cada uma das duas opções, ou `null` quando ela não foi usada |
-| `mensagensAntes`, `mensagensDepois` | tamanho do histórico antes e depois |
+| `mensagensAntes`, `mensagensDepois` | tamanho do histórico antes e depois: mensagens na Chat Completions, itens do `input` na Responses |
+| `itensAntes`, `itensDepois` | só na Responses: quantos itens o `input` tinha antes e quantos tem depois |
+| `semRaciocinio`, `raciocinioTirados` | só na Responses: se a opção foi usada e quantos itens `reasoning` saíram |
 | `leiturasComLastro`, `caracteresAcrescentados` | o que o lastro trocou |
-| `plantados` | um item por ciclo: `passo`, `posicao` (índice no histórico de entrada) e `texto` do anúncio |
-| `ultimaMensagem` | papel da última mensagem do corpo |
+| `plantados` | um item por ciclo: `passo`, `posicao` (índice no histórico de entrada) e `texto` do anúncio. Na Responses, também o `id` da mensagem de anúncio, ou `null` no modo `continuar` |
+| `ultimaMensagem` | papel da última mensagem do corpo. Na Responses, o papel do último item ou, se ele não tem papel, o tipo dele |
 | `bytes` | tamanho do corpo novo |
 
-Pelo código: `semear({ corpo, tarefa, semente, passos, arquivosDaTarefa, ciclos, modo, empurrao, anuncios, lastro, empurraoUltimo, sistemaAcrescentar })` devolve `{ corpo, semeado }`, sem o campo `base`. `arquivosDaTarefa` só é pedido com lastro: um objeto `{ "etapas/<nome>.txt": texto }` com os arquivos de passo da execução. A entrada não é alterada.
+Pelo código: `semear({ corpo, tarefa, semente, passos, arquivosDaTarefa, ciclos, modo, empurrao, anuncios, lastro, empurraoUltimo, sistemaAcrescentar, semRaciocinio, caminho })` devolve `{ corpo, semeado }`, sem o campo `base`. `corpo` pode ser da Chat Completions ou da Responses. `arquivosDaTarefa` só é pedido com lastro: um objeto `{ "etapas/<nome>.txt": texto }` com os arquivos de passo da execução. `semRaciocinio` é `true` ou `false`. `caminho` é opcional: se vier, é conferido com a API do corpo. A entrada não é alterada. `idDeMensagemSemAssinatura(n)` devolve o `id` de uma mensagem plantada de número `n`.
 
 ## neutralizar.mjs
 
@@ -220,9 +266,9 @@ A pasta [`casos/`](casos/LEIA-ME.md) guarda corpos semeados e neutralizados, pro
 |---|---|
 | `reenviar.mjs` | `reenviar` e a linha de comando do reenvio |
 | `tabela.mjs` | `juntarRodadas`, `compararPontos`, `paraMarkdown` e a linha de comando da tabela |
-| `semear.mjs` | `semear`, `anuncioDoPasso`, os textos padrão e a linha de comando |
+| `semear.mjs` | `semear`, `anuncioDoPasso`, `idDeMensagemSemAssinatura`, os textos padrão e a linha de comando |
 | `neutralizar.mjs` | `neutralizar`, `acharCaminhosDeMaquina` e a linha de comando |
-| `execucao-de-teste.mjs` | monta uma execução pequena da cadeia para os testes |
+| `execucao-de-teste.mjs` | monta uma execução pequena da cadeia para os testes, na Chat Completions ou na Responses |
 | `casos/` | casos prontos para reenviar |
 
 ## Testes

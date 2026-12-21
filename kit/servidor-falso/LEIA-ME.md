@@ -185,7 +185,7 @@ Com `teimosia`, o modelo `cadeia` imita um modelo que para de novo depois de ter
 
 Pelo menos um de `ultimas` e `vezesPorPasso` tem de vir. Regras comuns:
 
-- Um pedido com `tool_choice: "required"`, ou com a forma em objeto que nomeia uma função, nunca recebe parada: o servidor responde a chamada que a cadeia pede. Esse pedido não gasta a conta de `vezesPorPasso`. Os outros valores de `tool_choice` são aceitos e não mudam a resposta.
+- Um pedido com `tool_choice: "required"`, com o objeto `{ "type": "required" }` ou com a forma em objeto que nomeia uma função (`{ "type": "function", ... }`) conta como pedido que obriga a chamada e nunca recebe parada: o servidor responde a chamada que a cadeia pede. Esse pedido não gasta a conta de `vezesPorPasso`. Os outros valores de `tool_choice` são aceitos e não mudam a resposta.
 - A teimosia só troca respostas que teriam chamada. A resposta final `Tarefa concluída.` sai como sempre.
 - Um desvio do roteiro que bata no mesmo pedido vem primeiro.
 - Só vale com o modelo `cadeia` e não vale junto com `prefixo`. Para ensaiar as duas coisas, use dois servidores: o do prefixo e, depois da troca, um com `teimosia`.

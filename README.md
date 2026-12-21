@@ -6,11 +6,12 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 
 | | |
 |---|---|
-| Fase | Segunda volta de experimentos concluída |
-| Testes contra a API | 165 execuções de tarefa em lotes pré-registrados e mais de 5 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Fase | Terceira volta de experimentos concluída |
+| Testes contra a API | 169 execuções de tarefa em lotes pré-registrados e quase 6 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
-| Gasto na API | R$ 25,66 de um teto de R$ 35,00 |
+| Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions |
+| Gasto na API | R$ 26,19 de um teto de R$ 35,00 |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -94,9 +95,27 @@ Na segunda volta as duas saídas do lado do agente viraram uma extensão do Pi, 
 
 - Com `tool_choice: "required"` o modelo parou 20 vezes, a extensão desfez as 20 na primeira tentativa, e a chamada obrigada foi sempre a certa: a leitura do arquivo do passo seguinte.
 - Só refazer o pedido rende pouco numa conversa que já acumulou paradas: 12 de 58 pedidos refeitos vieram com chamada. Descartar só a parada nova deixa no histórico as 18 anteriores, e o pedido refeito é o mesmo que acabou de dar a parada.
-- As duas saídas custaram mais por execução, com quase o mesmo número de pedidos. A diferença vem de poucas respostas com milhares de tokens de raciocínio em passos triviais, como gravar uma palavra de cinco letras ao contrário. Elas ficaram mais comuns com a extensão: 25 em 688 respostas, contra 2 em 348. Sem a extensão, a diferença entre histórico com e sem paradas não se sustenta (9 em 685 contra 2 em 315), e só com paradas apareceram respostas com mais de mil tokens de raciocínio. Não estava previsto e fica como observação.
+- As duas saídas custaram mais por execução, com quase o mesmo número de pedidos. A diferença vem de poucas respostas com milhares de tokens de raciocínio em passos triviais, como gravar uma palavra de cinco letras ao contrário. Elas ficaram mais comuns com a extensão: 25 em 688 respostas, contra 2 em 348. Sem a extensão, a diferença entre histórico com e sem paradas não se sustenta (9 em 685 contra 2 em 315, somando as duas células com parada depois de todos os 18 passos), e só com paradas apareceram respostas com mais de mil tokens de raciocínio. Não estava previsto e fica como observação.
 
 [Resultado da retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md).
+
+### Com o raciocínio devolvido
+
+Pela Chat Completions o raciocínio do `S5` não chega ao cliente, e o agente não tem o que devolver. Pela Responses API cada resposta traz um item de raciocínio cifrado, e o Pi devolve todos eles nos pedidos seguintes. A terceira volta mediu por reenvio o mesmo estado da primeira, com parada depois de cada um dos 18 passos anteriores, nas duas APIs. Os dois modelos somados:
+
+| Como o pedido vai | Respostas sem chamada de ferramenta |
+|---|---|
+| Chat Completions | 91 de 100 |
+| Responses, sem os itens de raciocínio das respostas anteriores | 63 de 100 |
+| Responses, com o raciocínio devolvido, como o Pi manda | 24 de 100 |
+
+- Devolver o raciocínio protege, nos dois modelos: 5 contra 20 de 50 no `S5` e 19 contra 43 de 50 no `S5-br-sp`. A previsão escrita antes dizia que não protegeria, e estava errada.
+- Protege e não resolve: uma em cada quatro respostas ainda copia a parada.
+- Usar a Responses sem devolver o raciocínio não ajudou no `S5-br-sp`: 43 de 50, contra 46 na Chat. No `S5` a taxa caiu, mas ali a conversa pela Responses tem outra forma: o modelo junta duas chamadas por resposta e faz a cadeia com metade dos pedidos.
+- Nas paradas, o resumo do raciocínio que a API devolve descreve o trabalho seguindo, em 84 de 87. O modelo raciocina como quem vai continuar, e a resposta sai só com o anúncio.
+- É a medida de uma resposta. As execuções inteiras pela Responses ficam para a próxima volta.
+
+[Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
 
 ### O que foi descartado
 
@@ -116,6 +135,7 @@ Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três 
 - Campos de amostragem. A API só aceita `presence_penalty` no valor fixo de cada modelo (2 no `S5` e no `S5-br-sp`, 1.5 no `S5-nano`) e `top_p` em 0.95. Um cliente que manda os padrões da OpenAI, `presence_penalty: 0` ou `top_p: 1`, recebe 400. A documentação dá padrão 0 e intervalo de -2 a 2 para a penalidade. [Resultado](resultados/volta-1/amostragem-resultado.md).
 - Chamada malformada. Com `tool_choice: "required"`, 2 de 200 respostas trouxeram o texto `<tool_call>` no conteúdo, e uma delas trouxe uma chamada com os argumentos `{"arguments": null}` antes da chamada certa.
 - Limite de taxa. O erro 429 vem num terceiro formato (`detail` como texto), sem o cabeçalho `Retry-After`, e os tokens servidos do cache contam no limite por minuto. [Resultado dos três lotes](resultados/volta-1/lotes-seguintes-resultado.md).
+- Resumo do raciocínio. Pela Responses, quando o pedido leva `reasoning.summary`, o resumo é mais longo que o raciocínio que resume e inventa conteúdo: 50 respostas com os mesmos 9 tokens de raciocínio vieram com 46 resumos diferentes, três deles em francês, descrevendo um arquivo não encontrado que não existe na conversa. O Pi mostra esse resumo como o pensamento do modelo. Em 9 de 400 respostas o resumo não veio, e a resposta inteira esperou 30 segundos por ele. [Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
 - Compatibilidade com clientes feitos para a API da OpenAI e com o Pi. A configuração do Pi que funciona, o campo `store` recusado na Chat Completions, os três formatos de erro, os cabeçalhos que não vêm, 20 pontos da documentação a acertar (14 deles conferidos no serviço) e o estado de 18 pontos de atenção da integração. Em 11.359 respostas gravadas não apareceu nenhum dos defeitos de transporte que a leitura do código do Pi apontava como risco. [Resultado](resultados/volta-1/compatibilidade-resultado.md).
 
 ## Reproduza em um comando
@@ -157,11 +177,12 @@ A camada do `S5-nano` local ainda não rodou.
 | [LINHA-DO-TEMPO.md](LINHA-DO-TEMPO.md) | Cada passo, com data e hora |
 | [resultados/volta-1/](resultados/volta-1/) | Um pré-registro e um resultado por experimento: piloto, três lotes, primeira reamostragem, contexto grande, histórico semeado (cinco rodadas e uma correção), execuções inteiras com o prefixo semeado e campos de amostragem. E o resultado de compatibilidade da API e da integração com o Pi |
 | [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
+| [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |
 | [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise. Não tem dependências além do Node |
 
 ## O que falta
 
-- Testar a hipótese do raciocínio que não volta ao modelo. Pela Chat Completions o raciocínio do `S5` não chega ao cliente e não tem como voltar. Pela Responses API o Pi devolve o raciocínio cifrado a cada pedido, o que já foi conferido no fio. Falta medir se isso muda as paradas.
+- Medir execuções inteiras do Pi pela Responses API, com o raciocínio devolvido. O reenvio mostrou proteção numa resposta. Falta ver quantas paradas chegam ao usuário ao longo da tarefa.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
 - Repetir as medidas em tarefas com marcos naturais, mais parecidas com trabalho de verdade.
