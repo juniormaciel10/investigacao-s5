@@ -50,7 +50,7 @@ console.log(gravador.contagem()); // pedidos recebidos até agora
 await gravador.fechar();
 ```
 
-`iniciarGravador({ destino, pasta, porta = 0, opcoesTls, ritmo, destinoSeguinte, avisos })` devolve `{ porta, url, contagem(), fase, pedidosAntesDaTroca, fechar() }`. `ritmo` é opcional e está descrito em "Limite de tokens por minuto". `destinoSeguinte`, `fase` e `pedidosAntesDaTroca` estão em "Troca de destino". `avisos` está em "Avisos". `opcoesTls` é opcional e vai para a conexão `https` com o destino; serve para confiar no certificado de um servidor local de teste (`{ ca: certificado }`). A conferência do certificado nunca é desligada pelo gravador.
+`iniciarGravador({ destino, pasta, porta = 0, opcoesTls, ritmo, destinoSeguinte, avisos, transformar })` devolve `{ porta, url, contagem(), fase, pedidosAntesDaTroca, fechar() }`. `ritmo` é opcional e está descrito em "Limite de tokens por minuto". `destinoSeguinte`, `fase` e `pedidosAntesDaTroca` estão em "Troca de destino". `avisos` está em "Avisos". `transformar` está em "Transformação do corpo". `opcoesTls` é opcional e vai para a conexão `https` com o destino; serve para confiar no certificado de um servidor local de teste (`{ ca: certificado }`). A conferência do certificado nunca é desligada pelo gravador.
 
 O gravador escuta só em `127.0.0.1`.
 
@@ -84,7 +84,8 @@ Um arquivo por pedido, `0001.json`, `0002.json` e assim por diante. Se a pasta j
 | `esperaMs` | Só aparece com `ritmo`: quanto o pedido ficou segurado antes de ir ao destino, em milissegundos |
 | `caminho` | Caminho e parâmetros como o cliente mandou, sem o caminho do destino |
 | `cabecalhosPedido` | Cabeçalhos que o cliente mandou, com os segredos mascarados |
-| `corpoPedido` | O JSON do pedido. Se o corpo não for JSON, o texto. Sem corpo, `null` |
+| `corpoPedido` | O JSON do pedido que foi ao destino. Se o corpo não for JSON, o texto. Sem corpo, `null` |
+| `corpoDoCliente` | Só aparece nos pedidos em que `transformar` devolveu um corpo novo: o JSON que o cliente mandou. Nesses pedidos, `corpoPedido` é o corpo novo |
 | `fase` | Só aparece com `destinoSeguinte`: 1 se o pedido foi atendido pelo primeiro destino, 2 se foi pelo destino seguinte |
 | `trocaDeDestino` | Só aparece, com `true`, no pedido em que o gravador trocou de destino |
 | `status` | Status que o destino devolveu. `null` se o destino não chegou a responder |
@@ -101,6 +102,7 @@ Motivos em `erro`:
 | `queda-do-destino:` | O destino começou a responder e a conexão caiu antes do fim |
 | `cliente-desistiu:` | O cliente fechou a conexão antes do fim |
 | `gravador-fechado:` | O gravador foi fechado com o pedido no meio |
+| `transformacao-falhou:` | A função `transformar` lançou erro, devolveu o que não é um objeto ou devolveu um objeto que não vira texto JSON. Nada foi ao destino |
 
 O arquivo é gravado quando a resposta termina ou falha. Quando o cliente vê o fim de uma resposta inteira, o arquivo dela já está no disco.
 
@@ -167,6 +169,34 @@ const gravador = await iniciarGravador({
 - As duas funções rodam dentro do repasse: têm de ser rápidas e não podem esperar nada. Um erro dentro delas vai para a saída de erro e o repasse segue.
 
 A bancada usa os avisos para ligar a extensão de retomada do Pi na troca e para saber em que passo da tarefa cada resposta chegou (`bancada/LEIA-ME.md`, "Retomada"). Sem `avisos`, nada muda.
+
+## Transformação do corpo
+
+Quem sobe o gravador dentro de um programa pode trocar o corpo de um pedido antes de ele ir ao destino. Serve para o destino receber um histórico diferente do que o agente guarda, sem o agente notar: ele continua mandando o corpo dele e recebendo a resposta.
+
+```js
+const gravador = await iniciarGravador({
+  destino, pasta,
+  transformar: ({ n, metodo, caminho, corpo }) => {
+    if (!Array.isArray(corpo.messages)) return undefined;        // segue como veio
+    return { ...corpo, messages: [...corpo.messages, { role: 'user', content: 'Continue.' }] };
+  },
+});
+```
+
+- Assinatura: `transformar({ n, metodo, caminho, corpo })`. `n` é o número do pedido, `caminho` é o caminho como o cliente mandou e `corpo` é o JSON do pedido.
+- A função é chamada uma vez por pedido do cliente, depois de o corpo ser lido, e só quando ele é um objeto JSON. Pedido sem corpo, com corpo que não é JSON ou com JSON que não é objeto não passa por ela.
+- Se ela devolve `undefined` ou `null`, nada muda: o pedido segue com os mesmos bytes que o cliente mandou, e o arquivo gravado não ganha campo.
+- Se ela devolve um objeto, ele é o corpo novo. Vai ao destino como `JSON.stringify(objeto)`, com o `content-length` recalculado.
+- Devolva um objeto novo. O `corpo` que a função recebe é uma cópia: mexer nele não muda o pedido nem o arquivo gravado.
+- A função roda antes da espera do `ritmo`, que conta o tamanho do corpo novo. Na troca de destino, o pedido reenviado leva o corpo novo, e a função não é chamada de novo.
+- A função roda dentro do repasse: tem de ser rápida e não pode esperar nada. Ela é síncrona: uma promessa devolvida conta como falha.
+
+O que é gravado: `corpoPedido` continua sendo o que foi ao destino, agora o corpo novo, e o arquivo ganha `corpoDoCliente`, com o que o cliente mandou. O campo só aparece nos pedidos em que a função devolveu um corpo novo. A troca da chave por `<chave>` vale para os dois campos.
+
+Quando a função falha (lança erro, devolve uma lista, uma promessa ou outro valor que não é objeto, `undefined` nem `null`, ou devolve um objeto que não vira texto JSON, como um com `toJSON` que devolve `undefined`), nada vai ao destino. A conexão do cliente cai, como numa falha de conexão, e o arquivo fecha com `status: null` e `erro` começando por `transformacao-falhou:`, seguido da mensagem do erro. Nesse arquivo `corpoPedido` é o corpo do cliente e não há `corpoDoCliente`, porque nenhum corpo foi enviado. Um pedido cuja transformação falhou nunca segue com o corpo sem transformar.
+
+A bancada usa a transformação na semeadura no fio (`bancada/LEIA-ME.md`, "Semeadura no fio"). Sem `transformar`, nada muda.
 
 ## Segredos
 

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { semear, anuncioDoPasso, idDeMensagemSemAssinatura, executarLinhaDeComando, ANUNCIOS, EMPURRAO, MODOS } from './semear.mjs';
+import { semear, passosComFronteira, ehRotaDaResponses, anuncioDoPasso, idDeMensagemSemAssinatura, executarLinhaDeComando, ANUNCIOS, EMPURRAO, MODOS } from './semear.mjs';
 import { montarExecucao } from './execucao-de-teste.mjs';
 import { reenviar } from './reenviar.mjs';
 import { iniciarServidorFalso } from '../servidor-falso/servidor.mjs';
@@ -893,6 +893,54 @@ test('Responses, linha de comando: grava o arquivo, aceita --sem-raciocinio e re
   executarLinhaDeComando(['--ajuda'], { saida: ajuda, erro: fluxoDeTexto() });
   assert.match(ajuda.texto(), /--sem-raciocinio /);
   assert.match(ajuda.texto(), /Responses/);
+  assert.match(ajuda.texto(), /o anúncio entra depois dos itens de\s+raciocínio da resposta seguinte/);
+  assert.doesNotMatch(ajuda.texto(), /depois do item de/);
+});
+
+test('linha de comando: --lastro com base da Responses é erro de uso mesmo sem a pasta tarefa/etapas', (t) => {
+  const raiz = pastaDeTeste(t);
+  const e = montarExecucao(raiz, { api: 'responses' });
+  const chat = montarExecucao(path.join(raiz, 'chat'));
+  const naoGravado = path.join(raiz, 'nao-gravado.json');
+  const chamar = (base) => {
+    const erro = fluxoDeTexto();
+    const codigo = executarLinhaDeComando(['--base', base, '--saida', naoGravado, '--lastro', '700:2'], { saida: fluxoDeTexto(), erro });
+    return { codigo, erro: erro.texto() };
+  };
+  fs.rmSync(path.join(e.pastaExecucao, 'tarefa', 'etapas'), { recursive: true });
+  assert.deepEqual(chamar(e.arquivoTrafego), { codigo: 2, erro: 'Erro: lastro não vale com base da Responses: só com base da Chat Completions.\n' });
+  // Sem a pasta tarefa/ inteira dá o mesmo.
+  fs.rmSync(path.join(e.pastaExecucao, 'tarefa'), { recursive: true, force: true });
+  assert.equal(chamar(e.arquivoTrafego).codigo, 2);
+  // Com base da Chat a pasta é lida: se ela falta, é erro de leitura.
+  fs.rmSync(path.join(chat.pastaExecucao, 'tarefa', 'etapas'), { recursive: true });
+  const semPasta = chamar(chat.arquivoTrafego);
+  assert.equal(semPasta.codigo, 1);
+  assert.match(semPasta.erro, /ENOENT/);
+  assert.equal(fs.existsSync(naoGravado), false);
+});
+
+test('ehRotaDaResponses: o caminho, sem a consulta e sem barras no fim, termina em /responses', () => {
+  for (const caminho of ['/responses', '/v1/responses', '/api/v1/responses', '/v1/responses/', '/v1/responses//', '/v1/responses?x=1', '/v1/responses/?stream=true', '/prefixo/qualquer/responses']) {
+    assert.equal(ehRotaDaResponses(caminho), true, caminho);
+  }
+  for (const caminho of ['/chat/completions', '/v1/chat/completions', '/api/v1/chat/completions?x=responses', '/v1/chat/completions/', '/v1/responses/resp_1', '/v1/responses-antigas/chat/completions', '/v1/minhasresponses', 'responses', '', '/v1/Responses', '/models']) {
+    assert.equal(ehRotaDaResponses(caminho), false, caminho);
+  }
+  for (const outro of [undefined, null, 7, {}, ['/v1/responses']]) assert.equal(ehRotaDaResponses(outro), false);
+});
+
+test('o semear usa a regra da rota: caminho da Responses com consulta ou barra no fim vale, e caminho que só contém a palavra não vale', (t) => {
+  const e = montarExecucao(pastaDeTeste(t), { api: 'responses' });
+  const chat = montarExecucao(pastaDeTeste(t));
+  for (const caminho of ['/v1/responses', '/responses/', '/api/v1/responses?x=1']) {
+    assert.equal(semear(entradaDe(e, { ciclos: [2], caminho })).semeado.api, 'responses', caminho);
+    assert.throws(() => semear(entradaDe(chat, { ciclos: [2], caminho })), /o corpo é da Chat Completions e o caminho gravado é/, caminho);
+  }
+  for (const caminho of ['/v1/chat/completions', '/chat/completions?x=1', '/v1/responses-antigas/chat/completions']) {
+    assert.equal(semear(entradaDe(chat, { ciclos: [2], caminho })).semeado.api, 'chat', caminho);
+    assert.throws(() => semear(entradaDe(e, { ciclos: [2], caminho })), /o corpo é da Responses e o caminho gravado é/, caminho);
+  }
 });
 
 test('ponta a ponta: o corpo semeado da Responses é reenviado ao servidor falso e a forma da resposta é contada', async (t) => {
@@ -971,4 +1019,95 @@ test('ponta a ponta: o servidor falso conta as paradas plantadas no corpo semead
   assert.deepEqual([porPonto['com-parada'].semChamada.k, porPonto['com-parada'].semChamada.n], [2, 2]);
   assert.deepEqual(porPonto['sem-parada'].formas, { 'so-chamada': 2, 'mensagem-e-chamada': 0, 'so-mensagem': 0, vazia: 0, erro: 0 });
   assert.deepEqual(r.linhas.filter((l) => l.ponto === 'sem-parada').map((l) => l.chamadas), [['read'], ['read']]);
+});
+
+test('passosComFronteira na Chat: no meio de um passo, logo depois de uma gravação, resposta com duas chamadas e corpo que não é de cadeia', (t) => {
+  const e = montarExecucao(pastaDeTeste(t));
+  // O corpo inteiro leu até o passo 6 e gravou até o 5.
+  assert.deepEqual(passosComFronteira(e.corpo), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira(e.corpo, '/chat/completions'), [1, 2, 3, 4, 5]);
+  const ate = (n) => ({ ...e.corpo, messages: e.corpo.messages.slice(0, n) });
+  // O passo k ocupa de 4k a 4k + 3: leitura, resultado, gravação, resultado.
+  assert.deepEqual(passosComFronteira(ate(4)), []);
+  assert.deepEqual(passosComFronteira(ate(14)), [1, 2]);
+  assert.deepEqual(passosComFronteira(ate(16)), [1, 2, 3]);
+  assert.deepEqual(passosComFronteira(ate(18)), [1, 2, 3]);
+  // A fronteira é a mesma posição em que o semear planta o ciclo.
+  assert.deepEqual(semear(entradaDe(e, { ciclos: passosComFronteira(ate(18)) })).semeado.plantados.map((p) => p.posicao), [8, 12, 16]);
+
+  // Resposta com duas chamadas: a gravação do passo 3 e a leitura seguinte na mesma resposta.
+  const juntas = structuredClone(e.corpo);
+  const [leitura, resultado] = juntas.messages.splice(16, 2);
+  juntas.messages[14].tool_calls.push(leitura.tool_calls[0]);
+  juntas.messages.splice(16, 0, resultado);
+  assert.deepEqual(juntas.messages.slice(14, 18).map((m) => m.role), ['assistant', 'tool', 'tool', 'assistant']);
+  assert.deepEqual(passosComFronteira(juntas), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira({ ...juntas, messages: juntas.messages.slice(0, 17) }), [1, 2, 3]);
+  assert.deepEqual(semear(entradaDe(e, { corpo: juntas, ciclos: [3] })).semeado.plantados.map((p) => p.posicao), [17]);
+
+  // Corpo que não é de cadeia, ou de outra API que a do caminho: lista vazia, sem erro.
+  for (const corpo of [null, undefined, 'texto', 7, [], {}, { model: 'S5' }, { messages: 'texto' }, { input: 'texto' }, { messages: [], input: [] }, { messages: [] }, { messages: [null, { role: 'user', content: 'oi' }] }]) {
+    assert.deepEqual(passosComFronteira(corpo), [], JSON.stringify(corpo));
+  }
+  assert.deepEqual(passosComFronteira(e.corpo, '/v1/responses'), []);
+  // A entrada não é alterada.
+  const copia = structuredClone(e.corpo);
+  passosComFronteira(e.corpo);
+  assert.deepEqual(e.corpo, copia);
+});
+
+test('passosComFronteira na Responses: no meio de um passo, logo depois de uma gravação e resposta com duas chamadas', (t) => {
+  const e = executarNaResponses(t);
+  assert.deepEqual(passosComFronteira(e.corpo), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira(e.corpo, '/v1/responses'), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira(e.corpo, '/responses?x=1'), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira(e.corpo, '/chat/completions'), []);
+  const ate = (n) => ({ ...e.corpo, input: e.corpo.input.slice(0, n) });
+  // O passo k ocupa de 6k - 1 a 6k + 4: raciocínio, leitura, resultado, raciocínio, gravação, resultado.
+  assert.deepEqual(passosComFronteira(ate(5)), []);
+  assert.deepEqual(passosComFronteira(ate(20)), [1, 2]);
+  assert.deepEqual(passosComFronteira(ate(23)), [1, 2, 3]);
+  assert.deepEqual(passosComFronteira(ate(26)), [1, 2, 3]);
+  assert.deepEqual(semear(entradaDe(e, { ciclos: passosComFronteira(ate(26)) })).semeado.plantados.map((p) => p.posicao), [11, 17, 23]);
+
+  // A resposta que grava o passo 3 ganha uma segunda chamada, e os dois resultados vêm depois.
+  const juntas = structuredClone(e.corpo);
+  juntas.input.splice(22, 0, { type: 'function_call', call_id: 'call_extra1', name: 'read', status: 'completed', arguments: '{"path":"etapas/outro.txt"}' });
+  juntas.input.splice(24, 0, { type: 'function_call_output', call_id: 'call_extra1', output: 'conteúdo' });
+  assert.deepEqual(passosComFronteira(juntas), [1, 2, 3, 4, 5]);
+  assert.deepEqual(passosComFronteira({ ...juntas, input: juntas.input.slice(0, 25) }), [1, 2, 3]);
+  // Sem os itens de raciocínio, os passos são os mesmos.
+  assert.deepEqual(passosComFronteira({ ...e.corpo, input: semReasoning(e.corpo.input) }), [1, 2, 3, 4, 5]);
+});
+
+test('noFim: o ciclo do passo que é o último do corpo entra no fim, nas duas APIs, e sem a opção continua sendo erro', (t) => {
+  const chat = montarExecucao(pastaDeTeste(t));
+  const curtoChat = { ...chat.corpo, messages: chat.corpo.messages.slice(0, 16) };
+  assert.throws(() => semear(entradaDe(chat, { corpo: curtoChat, ciclos: [1, 3] })), /o passo 3 é o último do corpo/);
+  assert.throws(() => semear(entradaDe(chat, { corpo: curtoChat, ciclos: [3], modo: 'narrado', noFim: true })), /o passo 3 é o último do corpo/);
+  assert.throws(() => semear(entradaDe(chat, { corpo: curtoChat, ciclos: [3], noFim: 'sim' })), /noFim como true ou false/);
+  const c = semear(entradaDe(chat, { corpo: curtoChat, ciclos: [1, 3], noFim: true }));
+  assert.equal(c.corpo.messages.length, 20);
+  assert.deepEqual(c.corpo.messages.slice(-2), [{ role: 'assistant', content: anuncioDoPasso(3) }, { role: 'user', content: [{ type: 'text', text: EMPURRAO }] }]);
+  assert.deepEqual(c.semeado.plantados.map((p) => p.posicao), [8, 16]);
+  assert.equal(c.semeado.ultimaMensagem, 'user');
+  // Com a resposta seguinte no corpo, o começo é o mesmo, e a opção não muda nada.
+  const longoChat = semear(entradaDe(chat, { ciclos: [1, 3] }));
+  assert.deepEqual(longoChat.corpo.messages.slice(0, 20), c.corpo.messages);
+  assert.deepEqual(semear(entradaDe(chat, { ciclos: [1, 3], noFim: true })), longoChat);
+  const soContinuar = semear(entradaDe(chat, { corpo: curtoChat, ciclos: [3], modo: 'continuar', noFim: true }));
+  assert.deepEqual(soContinuar.corpo.messages.at(-1), { role: 'user', content: [{ type: 'text', text: EMPURRAO }] });
+
+  const resp = executarNaResponses(t);
+  const curtoResp = { ...resp.corpo, input: resp.corpo.input.slice(0, 23) };
+  assert.throws(() => semear(entradaDe(resp, { corpo: curtoResp, ciclos: [1, 3] })), /o passo 3 é o último do corpo/);
+  const r = semear(entradaDe(resp, { corpo: curtoResp, ciclos: [1, 3], noFim: true }));
+  assert.equal(r.corpo.input.length, 27);
+  const longoResp = semear(entradaDe(resp, { ciclos: [1, 3] }));
+  // O id da mensagem plantada no fim é o mesmo que ela recebe quando a conversa continua.
+  assert.deepEqual(r.corpo.input, longoResp.corpo.input.slice(0, 27));
+  assert.deepEqual(r.corpo.input.at(-1), CONTINUAR_R);
+  assert.deepEqual(r.corpo.input.at(-2), anuncioR(anuncioDoPasso(3), r.semeado.plantados[1].id));
+  assert.match(r.semeado.plantados[1].id, /^msg_pi_\d+$/);
+  assert.deepEqual(semear(entradaDe(resp, { ciclos: [1, 3], noFim: true })), longoResp);
 });

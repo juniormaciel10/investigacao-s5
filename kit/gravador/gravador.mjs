@@ -233,7 +233,12 @@ function conferirRitmo(ritmo) {
 // aoTrocar({ n }) na troca de destino, antes de o pedido ir ao destino seguinte; e
 // aoGravar({ n, fase, status, erro }) depois de cada arquivo gravado, antes de o cliente ver o
 // fim da resposta.
-export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {}, ritmo = null, destinoSeguinte = null, avisos = null } = {}) {
+// `transformar` e uma funcao chamada uma vez por pedido cujo corpo e um objeto JSON, com
+// { n, metodo, caminho, corpo }, antes da espera do ritmo e do envio. Se devolver um objeto, ele
+// vai ao destino no lugar do corpo do cliente, e o arquivo gravado ganha `corpoDoCliente` com o
+// que o cliente mandou. Se devolver undefined ou null, o pedido segue como veio. Se lancar erro,
+// nada vai ao destino e o registro fecha com o erro "transformacao-falhou".
+export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {}, ritmo = null, destinoSeguinte = null, avisos = null, transformar = null } = {}) {
   if (typeof destino !== 'string' || destino.length === 0) {
     throw new Error('gravador: falta o destino (url base da API)');
   }
@@ -248,6 +253,9 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
     for (const nome of ['aoTrocar', 'aoGravar']) {
       if (avisos[nome] !== undefined && typeof avisos[nome] !== 'function') throw new Error(`gravador: avisos.${nome} tem de ser uma funcao`);
     }
+  }
+  if (transformar !== null && transformar !== undefined && typeof transformar !== 'function') {
+    throw new Error('gravador: transformar tem de ser uma funcao');
   }
   // Chama um aviso de quem subiu o gravador. Erro dentro do aviso nao interrompe o repasse.
   const avisar = (nome, valor) => {
@@ -315,6 +323,7 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
       caminho: limpo.caminho,
       cabecalhosPedido: limpo.cabecalhosPedido,
       corpoPedido: limpo.corpoPedido,
+      ...(limpo.corpoDoCliente !== undefined ? { corpoDoCliente: limpo.corpoDoCliente } : {}),
       ...(temSeguinte ? { fase: limpo.fase } : {}),
       ...(limpo.trocaDeDestino ? { trocaDeDestino: true } : {}),
       status: limpo.status,
@@ -387,13 +396,37 @@ export async function iniciarGravador({ destino, pasta, porta = 0, opcoesTls = {
     pedido.on('data', (parte) => partes.push(parte));
     pedido.on('end', () => {
       if (terminado) return;
-      const corpo = Buffer.concat(partes);
+      let corpo = Buffer.concat(partes);
       if (corpo.length > 0) {
         const texto = corpo.toString('utf8');
         try {
           registro.corpoPedido = JSON.parse(texto);
         } catch {
           registro.corpoPedido = texto;
+        }
+      }
+
+      // Transformacao do corpo: so para corpo que e um objeto JSON. O gancho recebe uma copia,
+      // e o registro guarda o texto que vai ao destino, lido de volta.
+      const original = registro.corpoPedido;
+      if (transformar && original !== null && typeof original === 'object' && !Array.isArray(original)) {
+        let textoNovo = null;
+        try {
+          const novo = transformar({ n: registro.n, metodo: registro.metodo, caminho: registro.caminho, corpo: structuredClone(original) });
+          if (novo !== undefined && novo !== null) {
+            if (typeof novo !== 'object' || Array.isArray(novo) || typeof novo.then === 'function') throw new Error('a transformacao tem de devolver um objeto, undefined ou null');
+            textoNovo = JSON.stringify(novo);
+            // Objeto que nao vira texto JSON (um toJSON que devolve undefined, por exemplo) e falha da transformacao.
+            if (typeof textoNovo !== 'string') throw new Error('a transformacao devolveu um objeto que nao vira texto JSON');
+          }
+        } catch (erro) {
+          derrubar(`transformacao-falhou: ${descreverErro(erro)}`);
+          return;
+        }
+        if (textoNovo !== null) {
+          corpo = Buffer.from(textoNovo, 'utf8');
+          registro.corpoDoCliente = original;
+          registro.corpoPedido = JSON.parse(textoNovo);
         }
       }
 

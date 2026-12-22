@@ -77,7 +77,7 @@ Os 600 pedidos tiveram status 200, sem erro de limite de taxa e sem resposta vaz
 - O efeito da API, sem o raciocínio: 63 de 100 contra 91 de 100 (p < 0,0001). A soma mistura dois casos. No `S5-br-sp`, com a conversa na mesma forma nas duas APIs, não há diferença: 43 contra 46 de 50 (p = 0,52). No `S5` há, 20 contra 45 de 50 (p < 0,0001), e ali a conversa pela Responses tem duas chamadas por resposta e anúncios plantados que não combinam com ela. Daqui não dá para dizer se a queda vem da API ou da forma da conversa.
 - O que muda para quem troca a Chat Completions pela Responses no Pi: 24 de 100 contra 91 de 100 (p < 0,0001). No `S5`, 5 contra 45 de 50. No `S5-br-sp`, 19 contra 46 de 50.
 - Os dois modelos. Nas duas condições da Responses com paradas o `S5-br-sp` parou mais que o `S5`. As conversas têm formas diferentes, e com 50 respostas por condição a diferença fica como observação.
-- O passo seguinte. O pré-registro condicionava as execuções inteiras do Pi pela Responses a esta volta mostrar proteção. Mostrou, e elas serão feitas com pré-registro próprio.
+- O passo seguinte. O pré-registro condicionava as execuções inteiras do Pi pela Responses, com o prefixo semeado, a esta volta mostrar proteção. Mostrou, e elas serão feitas com pré-registro próprio. Há uma mudança de plano: o prefixo semeado não serve à Responses, pelo motivo dito no fim deste texto, e as paradas serão plantadas de outro jeito.
 
 ## O que as respostas mostram
 
@@ -137,9 +137,9 @@ O que dá para dizer: na parte do raciocínio que o resumo deixa ver, as paradas
 
 ### O idioma do resumo
 
-A mensagem do usuário e o texto de sistema estão em português. Sem paradas e sem o raciocínio no pedido, o resumo veio em inglês em 47 de 50 respostas do `S5-br-sp` e em 15 de 49 do `S5`. Com o raciocínio devolvido, nenhum dos 100 veio em inglês, e três vieram em francês. Com as 18 paradas no histórico e sem o raciocínio, foram 22 de 48 e 3 de 50 em inglês. A contagem é por palavras comuns de cada idioma. O [texto de compatibilidade](../volta-1/compatibilidade-resultado.md) já tinha registrado títulos de resumo em inglês e em espanhol.
+A mensagem do usuário e o texto de sistema estão em português. Sem paradas e sem o raciocínio no pedido, o resumo veio em inglês em 47 de 50 respostas do `S5-br-sp` e em 15 de 49 do `S5`. Com o raciocínio devolvido e sem paradas, nenhum dos 100 veio em inglês, e três vieram em francês. Com as 18 paradas no histórico, foram 22 de 48 e 3 de 50 em inglês sem o raciocínio, e 5 de 46 e 3 de 48 com ele. A contagem é por palavras comuns de cada idioma. O [texto de compatibilidade](../volta-1/compatibilidade-resultado.md) já tinha registrado títulos de resumo em inglês e em espanhol.
 
-### Nove respostas esperaram 30 segundos por um resumo que não veio
+### Nove respostas ficaram 30 segundos paradas e vieram sem resumo
 
 Em 9 dos 400 pedidos pela Responses, o fluxo trouxe `response.created` e `response.in_progress` e ficou parado por 30 segundos. Nesse intervalo vieram dois comentários de ping, um a cada 15 segundos, e depois a resposta inteira chegou em menos de meio segundo, com o item de raciocínio sem resumo. São as mesmas nove respostas: todas as que vieram sem resumo ficaram paradas, e todas as que ficaram paradas vieram sem resumo. Elas estão espalhadas por quatro das oito condições da Responses, nos dois modelos. A mediana de todas as respostas ficou em 1,7 segundo no `S5` e em 1,5 no `S5-br-sp`.
 
@@ -154,6 +154,7 @@ Os corpos desta volta não entram no kit como casos prontos. A documentação da
 - As paradas plantadas são textos escritos para o experimento e, na Responses, entram sem item de raciocínio. Numa conversa de verdade pela Responses, cada parada do modelo traria o raciocínio dela.
 - Cada condição parte de uma conversa só. As bases da Chat Completions e da Responses são execuções diferentes da mesma tarefa, e a do `S5` pela Responses tem outra forma.
 - O caminho da pasta de trabalho, no prompt de sistema, difere entre as bases em uma letra.
+- Os corpos foram reenviados como o Pi os mandou, com os itens plantados ou tirados. Não passaram pela troca de caminhos que o kit usa para publicar casos.
 - O reenvio mede uma resposta. Ele não diz como anda uma execução inteira, em que o raciocínio de cada parada nova também voltaria ao modelo.
 - O raciocínio do `S5` e do `S5-br-sp` vem cifrado. As leituras sobre o que o modelo pensou usam só a contagem de tokens e o resumo, e o resumo inventa.
 - A repetição das respostas, o resumo, o idioma e a espera de 30 segundos são leituras feitas depois dos dados.
@@ -167,6 +168,6 @@ Os corpos desta volta não entram no kit como casos prontos. A documentação da
 - Para a Maritaca:
   - O resultado apoia a hipótese do raciocínio que não volta. Pela Chat Completions o cliente não recebe nada que possa devolver, e um agente feito para ela fica sem essa proteção. Duas saídas possíveis: a Chat passar a entregar o raciocínio cifrado num campo que o cliente possa mandar de volta, ou a documentação da Chat dizer que agentes devem usar a Responses.
   - Com o raciocínio devolvido o estado continua lá. Uma em cada quatro respostas ainda copia a parada, e nos resumos dessas respostas o modelo aparece decidido a seguir.
-  - O resumo do raciocínio inventa conteúdo quando o raciocínio é curto, e o usuário de um agente lê esse resumo como o pensamento do modelo. Quando o resumo não sai, a resposta inteira espera 30 segundos por ele.
+  - O resumo do raciocínio inventa conteúdo quando o raciocínio é curto, e o usuário de um agente lê esse resumo como o pensamento do modelo. Nas nove respostas em que o resumo não veio, o fluxo ficou 30 segundos parado antes de a resposta chegar.
   - O `S5` pela Responses junta chamadas, e pela Chat não juntou nenhuma vez. A referência da Responses dá `parallel_tool_calls` com padrão `true`; a da Chat não tem o campo.
 - Fica para a próxima volta medir execuções inteiras do Pi pela Responses. O prefixo semeado da segunda volta não serve para isso: os primeiros passos são de um modelo de mentira, que não tem como produzir o raciocínio cifrado. A saída é plantar as paradas no caminho do pedido, com o modelo de verdade fazendo a cadeia inteira.

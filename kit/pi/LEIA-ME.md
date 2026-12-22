@@ -2,7 +2,7 @@
 
 Roda o agente de código Pi de verdade na bancada, em perfil isolado, e mostra o que ele manda no fio.
 
-Esta pasta tem cinco peças:
+Esta pasta tem seis peças:
 
 | Peça | O que faz |
 |---|---|
@@ -11,6 +11,7 @@ Esta pasta tem cinco peças:
 | `capturar-corpo.mjs` | roda o Pi contra o servidor falso e guarda o corpo dos pedidos em `capturas/` |
 | `carregado/` | perfil carregado sintético: instruções longas em três variantes e 40 ferramentas de mentira |
 | `retomada/` | extensão do Pi que refaz o pedido quando o modelo anuncia o próximo passo e para, ver "Retomada" |
+| `tarefa/` | extensão do Pi que registra as ferramentas próprias de uma tarefa da bancada, ver "Ferramentas da tarefa" |
 
 O resultado do levantamento sobre a variante `responses` (que base usar, que campos e cabeçalhos o Pi manda, o que cada campo `compat` muda) está em `capturas/LEIA-ME.md`.
 
@@ -82,16 +83,18 @@ Opções além das comuns da bancada:
 | `compat` | nenhum | campos por cima dos de partida do perfil |
 | `modelos` | os três S5 | lista de modelos do perfil |
 | `baseExata` | `false` | grava a base no perfil como veio, sem o `/v1` da variante `responses` |
+| `extensoesSemFerramenta` | nenhuma | caminhos de extensões que não registram ferramenta, passados por `-e` depois dos de `extensoes`; não mudam a lista de `--tools` |
 | `retomada` | nenhuma | `{ modo, tentativas, gatilho, sinal, registro }`: carrega a extensão de retomada, ver "Retomada" |
+| `tarefa` | nenhuma | `{ nome, gabarito, estado, registro }`: liga as ferramentas próprias da tarefa, ver "Ferramentas da tarefa" |
 
 `prazoMs` vale para cada `enviar`. `tetoPedidos` conta as respostas do modelo na vida do motor.
 
 ### O que o motor garante
 
 - Isolamento. O Pi sobe com `--agent-dir` e `--session-dir` dentro de `pastaRegistro` (`pi-perfil/`, `pi-sessoes/`), com `--no-extensions --no-skills --no-context-files --no-mcp --no-prompt-templates --no-themes --offline --no-approve`. A pasta de usuário do processo aponta para `pastaRegistro/pi-casa/`.
-- Ambiente mínimo. O processo recebe o PATH, as variáveis de sistema necessárias e `MARITACA_API_KEY`. Nenhuma variável `PI_*` do processo que chamou passa adiante, nem chave de outro serviço. Com a opção `retomada`, o motor acrescenta as variáveis `KIT_RETOMADA_*` com os valores da opção; as que existirem no processo que chamou não passam.
+- Ambiente mínimo. O processo recebe o PATH, as variáveis de sistema necessárias e `MARITACA_API_KEY`. Nenhuma variável `PI_*` do processo que chamou passa adiante, nem chave de outro serviço. Com a opção `retomada`, o motor acrescenta as variáveis `KIT_RETOMADA_*` com os valores da opção; as que existirem no processo que chamou não passam. Com a opção `tarefa`, quando a tarefa traz ferramentas, vale o mesmo para as variáveis `KIT_TAREFA_*`.
 - Sem shell. O motor acha o arquivo JavaScript de entrada do Pi (dentro do atalho `.cmd` no Windows, do script ou do link nos outros sistemas) e o roda com o próprio `node`. A mensagem vai como argumento, depois de `--`, sem passar por aspas de shell. Mensagem que começa com `@` ou que passa de 8.000 caracteres vai pela entrada padrão, porque o Pi lê `@nome` como arquivo e a linha de comando tem limite de tamanho.
-- Sem shell para o modelo. As ferramentas são `read`, `write`, `edit`, `ls`, `grep` e `find`. Com `extensoes`, uma lista de nomes em `--tools` deixaria de fora as ferramentas das extensões; nesse caso o motor usa `-bash,-powershell,+ls,+grep,+find`, que mantém as ferramentas das extensões e tira o shell. Essa forma muda a ordem das ferramentas no pedido (`read`, `edit`, `write`, `ls`, `grep`, `find`) e, com ela, o texto de sistema. A extensão de retomada não registra ferramenta e fica fora dessa escolha: só com ela, o motor mantém a lista de nomes e o pedido sai igual ao do Pi limpo.
+- Sem shell para o modelo. As ferramentas são `read`, `write`, `edit`, `ls`, `grep` e `find`. Com `extensoes`, uma lista de nomes em `--tools` deixaria de fora as ferramentas das extensões; nesse caso o motor usa `-bash,-powershell,+ls,+grep,+find`, que mantém as ferramentas das extensões e tira o shell. Essa forma muda a ordem das ferramentas no pedido (`read`, `edit`, `write`, `ls`, `grep`, `find`) e, com ela, o texto de sistema. A extensão de retomada não registra ferramenta e fica fora dessa escolha: só com ela, o motor mantém a lista de nomes e o pedido sai igual ao do Pi limpo. As extensões de `extensoesSemFerramenta` têm o mesmo tratamento: entram com `-e` e a lista de nomes do Pi limpo continua valendo, com as mesmas ferramentas na mesma ordem. Use essa opção só para extensão que não registra ferramenta; uma ferramenta registrada por ela ficaria fora da lista de nomes e não chegaria ao modelo. Com a opção `tarefa`, os nomes das ferramentas da tarefa entram no fim da lista de nomes, ver "Ferramentas da tarefa".
 - Leitura do fluxo. A saída é lida como JSONL separado só por `\n`. Cada `message_end` de mensagem `assistant` vira uma resposta. A saída bruta fica em `pastaRegistro/pi-eventos-<n>.jsonl`, e a saída de erro, se houver, em `pi-stderr-<n>.txt`.
 - Sem processo órfão. No prazo, no teto e em `fechar()`, o motor encerra o processo do Pi e os filhos dele.
 
@@ -167,7 +170,7 @@ Configuração, só por variáveis de ambiente:
 
 O gatilho `qualquer` refaz também a resposta final da tarefa, até o limite. Ele serve para medir o teto do efeito, com a classificação fora da conta.
 
-A contagem de tentativas volta a zero quando o modelo chama uma ferramenta e a cada novo pedido do usuário que inicia o agente. Uma mensagem que entra pela fila durante o turno não zera a contagem.
+A contagem de tentativas volta a zero quando o modelo chama uma ferramenta e a cada novo pedido do usuário que inicia o agente. Uma mensagem de outra extensão que inicia o agente parado também zera. Uma mensagem que entra pela fila durante o turno não zera a contagem.
 
 Cada linha do registro:
 
@@ -186,8 +189,8 @@ O que a extensão não faz:
 - Não age em resposta com erro, cortada por limite ou interrompida, nem quando há mensagem na fila do Pi.
 - Não sabe se a tarefa acabou. Um modelo que declara a tarefa concluída no meio dela passa sem intervenção.
 - Não acompanha as repetições do próprio Pi. No modo `obrigar`, o `tool_choice` vai só no primeiro envio da nova tentativa. Se o serviço responder com erro e o Pi repetir esse pedido, a repetição sai sem o campo.
-- Não grava a linha de uma intervenção antes de saber o desfecho dela. A linha só é gravada quando a resposta nova chega ou quando o agente assenta. Se o processo do Pi for encerrado à força com uma intervenção pendente, a linha dela não é gravada.
-- Não escolhe qual pedido leva o `tool_choice`. No modo `obrigar`, a marca vale para o próximo pedido ao provedor, seja qual for. Se outro pedido sair antes da nova tentativa (uma compactação, ou uma mensagem que entrou na fila), é ele que leva o campo.
+- Não grava a linha de uma intervenção antes de saber o desfecho dela. A linha só é gravada quando a resposta nova chega, quando o agente assenta ou quando a sessão é encerrada. Se o processo do Pi for encerrado à força com uma intervenção pendente, a linha dela não é gravada.
+- Não escolhe qual pedido leva o `tool_choice`. No modo `obrigar`, a marca vale para o próximo pedido ao provedor, seja qual for. Se outro pedido do Pi sair antes da nova tentativa, é ele que leva o campo.
 
 Pelo motor:
 
@@ -210,6 +213,111 @@ A regra da classificação e a decisão ficam em `retomada/gatilho.mjs`, em fun�
 
 Como a extensão usa o Pi: o evento `turn_end` devolve uma entrada `context_edit` com `replacement: null`, apontada para a resposta, e `continue: true`, que pede um pedido só de contexto. O evento `before_provider_request` acrescenta o `tool_choice` ao corpo no modo `obrigar`. Os dois existem no Pi 1.8.0.
 
+## Ferramentas da tarefa
+
+Uma tarefa da bancada pode trazer ferramentas próprias (`bancada/LEIA-ME.md`, "Ferramentas da tarefa"). Hoje é o caso da `t2` com `conferir: "ferramenta"`, que traz a `rodar_testes`, e da `t9`, que traz a `registro`. No Pi, quem entrega essas ferramentas ao modelo é a extensão `tarefa/ferramentas-da-tarefa.ts`.
+
+O que ela faz, quando o Pi sobe:
+
+1. Lê as variáveis `KIT_TAREFA_*`.
+2. Acha a tarefa em `tarefas/registro.mjs`, lê o gabarito do arquivo e pede à tarefa a lista de ferramentas.
+3. Registra cada uma com `pi.registerTool`: o nome, a descrição e o JSON Schema dos parâmetros como a tarefa deu, e `executionMode: "sequential"`.
+4. Grava no registro a linha `{ quando, evento: "carregou", ferramentas: [nomes] }`.
+
+Se faltam variáveis, se a tarefa não existe, se o gabarito não pode ser lido ou se a tarefa não traz ferramentas, a extensão não registra nada e não grava a linha. Quando o preparo falha, ela escreve uma frase na saída de erro. É a bancada que percebe a falta da linha e marca a execução como falha de infraestrutura.
+
+| Variável | O que é |
+|---|---|
+| `KIT_TAREFA_NOME` | o nome da tarefa no registro, por exemplo `t2` |
+| `KIT_TAREFA_PASTA` | a pasta da tarefa |
+| `KIT_TAREFA_GABARITO` | o arquivo JSON do gabarito, fora da pasta da tarefa |
+| `KIT_TAREFA_ESTADO` | o arquivo JSON em que a ferramenta guarda o que aconteceu entre as chamadas |
+| `KIT_TAREFA_REGISTRO` | o arquivo que recebe a linha `carregou` e uma linha por chamada. Ausente: não grava |
+
+Na execução, a ferramenta recebe os argumentos como objeto e o texto dela volta ao modelo como resultado. O erro que ela lança passa adiante, e o Pi o entrega ao modelo como resultado com erro. Cada chamada entra no registro como `{ quando, nome, erro, duracaoMs }`, sem os argumentos e sem o texto do resultado.
+
+As chamadas de uma mesma resposta rodam uma por vez, na ordem em que vieram. O Pi roda as chamadas de uma resposta em paralelo por padrão; o `executionMode: "sequential"` muda isso para as ferramentas da tarefa, que guardam estado em arquivo.
+
+Cada mensagem do usuário é um processo novo do Pi. O estado continua de uma mensagem para a outra porque fica no arquivo de `KIT_TAREFA_ESTADO`, e o registro ganha uma linha `carregou` por processo.
+
+A ordem das ferramentas no pedido:
+
+| Caso | `--tools` | Ferramentas no pedido |
+|---|---|---|
+| só a tarefa (com ou sem `retomada` e `extensoesSemFerramenta`) | `read,write,edit,ls,grep,find,rodar_testes` | as seis nativas na ordem do Pi limpo e, depois delas, as da tarefa |
+| a tarefa e extensões em `extensoes` (o perfil carregado) | `-bash,-powershell,+ls,+grep,+find` | `read`, `edit`, `write`, `ls`, `grep`, `find`, e depois as ferramentas das extensões, com as da tarefa entre elas |
+
+No primeiro caso o motor usa a lista de nomes porque a documentação do `--tools` do Pi diz que a lista aceita nomes de ferramentas nativas, de extensão e personalizadas. O pedido sai como o do Pi limpo, só com a ferramenta a mais. Para montar a lista antes de o Pi subir, o motor pede os nomes à tarefa no próprio processo, sem gravar nada. Com a opção `ferramentas` em lista de nomes, os nomes da tarefa que faltarem entram no fim dela.
+
+Uma ferramenta de tarefa não pode ter o nome de uma nativa do Pi (`read`, `write`, `edit`, `ls`, `grep`, `find`, `bash`, `powershell`): o motor recusa na criação.
+
+Pelo motor:
+
+```js
+const motor = await criarMotor({ /* opções comuns */ tarefa: { nome: 't2', gabarito: './execucao/gabarito.json', estado: './execucao/estado-da-tarefa.json' } });
+// motor.ferramentasDaTarefa: ['rodar_testes']
+// motor.arquivoDasFerramentasDaTarefa: o registro das chamadas (ferramentas-da-tarefa.jsonl em pastaRegistro, ou o caminho em tarefa.registro)
+```
+
+Se a tarefa não traz ferramentas, a opção não muda nada: a extensão não é carregada, as variáveis não são passadas e os argumentos são os do Pi limpo.
+
+A leitura das variáveis e a montagem das definições ficam em `tarefa/ligar.mjs` (`lerConfiguracao`, `variaveisDaTarefa`, `nomesDasFerramentas`, `definicoesParaOPi`), que roda sem o Pi. A extensão só registra o que `definicoesParaOPi` devolve. Ela importa `tarefa/ligar.mjs` e os arquivos de `tarefas/`: use o arquivo dentro da pasta do kit, sem copiá-lo sozinho para outro lugar.
+
+O que a extensão não faz: não muda o prompt de sistema, não acrescenta mensagem à conversa e não prende as ferramentas nativas do Pi à pasta da tarefa. A conta das chamadas que saem da pasta é da bancada (`foraDaPasta`).
+
+## Tirar o pedido de resumo do raciocínio
+
+Pela Responses API, com o raciocínio ligado, o Pi 1.8.0 manda em todo pedido `reasoning: { effort, summary: "auto" }`. O `summary` pede ao serviço um resumo do raciocínio em texto.
+
+Dá para tirar o campo sem código, com dois campos do modelo no `models.json`. `criarPerfilPi` repassa os dois quando o modelo vem como objeto na lista `modelos`, e o motor repassa a opção `modelos` ao perfil (na bancada, `opcoesMotor.modelos`).
+
+- `samplingParams`, com o esforço fixo:
+
+  ```json
+  { "id": "S5", "samplingParams": { "reasoning": { "effort": "high" } } }
+  ```
+
+  O pedido sai com `reasoning` igual a `{ "effort": "high" }`. O esforço fica fixo em `high`, mesmo com outro nível escolhido no Pi (sondas R13 e R20).
+
+- `samplingParamsByThinkingLevel`, com um `{ "reasoning": { "effort": "<nível>" } }` por nível:
+
+  ```json
+  { "id": "S5", "samplingParamsByThinkingLevel": {
+      "minimal": { "reasoning": { "effort": "minimal" } },
+      "low": { "reasoning": { "effort": "low" } },
+      "medium": { "reasoning": { "effort": "medium" } },
+      "high": { "reasoning": { "effort": "high" } } } }
+  ```
+
+  Nos níveis `high` e `minimal`, o pedido saiu sem o `summary` e com o esforço do nível (sondas R17 e R18). O nível `off` continua desligando o raciocínio (sonda R19). Os outros níveis não foram sondados.
+
+Nas sondas com o raciocínio ligado (R13, R17, R18 e R20), só o `reasoning` do corpo mudou, e o `include` com o raciocínio cifrado continua no pedido. No nível `off` (R19) o `include` sai, como já saía sem esses campos (R10). O que muda para quem usa o Pi: sem o pedido de resumo, o serviço não manda o resumo, e o Pi não tem o texto do raciocínio para mostrar.
+
+Pelo motor:
+
+```js
+const motor = await criarMotor({ /* opções comuns */ api: 'responses', modelos: [{ id: 'S5', samplingParams: { reasoning: { effort: 'high' } } }] });
+```
+
+Num manifesto da bancada, o campo vai em `opcoesMotor.modelos`. O trecho abaixo traz só a parte que importa aqui; os outros campos do manifesto estão em `bancada/LEIA-ME.md`:
+
+```json
+{
+  "base": { "tarefa": "t1", "camada": "pi", "api": "responses", "modelo": "S5", "esforco": "high",
+            "opcoesMotor": { "modelos": [{ "id": "S5", "maxTokens": 16384 }] } },
+  "celulas": [
+    { "nome": "com-resumo" },
+    { "nome": "resumo-tirado",
+      "opcoesMotor": { "modelos": [{ "id": "S5", "maxTokens": 16384,
+                                     "samplingParams": { "reasoning": { "effort": "high" } } }] } }
+  ]
+}
+```
+
+O `opcoesMotor` de uma célula substitui o da base inteiro. Por isso a célula repete o `id` e o `maxTokens` do modelo.
+
+As sondas estão em `capturas/LEIA-ME.md`, em "Levantamento da variante `responses`", na tabela "O que cada campo muda".
+
 ## Captura do corpo
 
 ```
@@ -217,7 +325,7 @@ node pi/capturar-corpo.mjs              grava em pi/capturas/
 node pi/capturar-corpo.mjs --ajuda
 ```
 
-Roda o Pi contra `gravador -> servidor-falso` numa cadeia de 2 passos, nas variantes `chat` e `responses`, e grava o primeiro e o terceiro pedido de cada uma, com a pasta de trabalho trocada por `<pasta>` e a pasta do Pi por `<pacote-do-pi>`. Depois roda 32 execuções curtas, cada uma mudando um campo `compat` ou uma opção, e escreve o resultado em `capturas/LEIA-ME.md`. Leva perto de um minuto. A captura usa sempre a chave `chave-de-teste` e nunca fala com a API real.
+Roda o Pi contra `gravador -> servidor-falso` numa cadeia de 2 passos, nas variantes `chat` e `responses`, e grava o primeiro e o terceiro pedido de cada uma, com a pasta de trabalho trocada por `<pasta>` e a pasta do Pi por `<pacote-do-pi>`. Depois roda 36 execuções curtas, cada uma mudando um campo `compat` ou uma opção, e escreve o resultado em `capturas/LEIA-ME.md`. Leva perto de um minuto. A captura usa sempre a chave `chave-de-teste` e nunca fala com a API real.
 
 ## Testes
 
@@ -236,8 +344,11 @@ node --test --test-concurrency=1 pi
 | `integracao.test.mjs` | o Pi de verdade contra o servidor falso: cadeia de 12 passos nas duas variantes, parada e retomada, mensagem com acento e aspas, erros do servidor, perfil carregado e captura |
 | `retomada/gatilho.test.mjs` | a classificação da parada, a decisão (modo, limite, sinal ausente) e a leitura das variáveis |
 | `retomada/integracao.test.mjs` | a extensão no Pi de verdade, lida no tráfego gravado: pedido refeito igual ao que parou, `tool_choice` só na nova tentativa, resposta final sem intervenção, limite, sessão reaberta com `--continue` e pedido igual com e sem a extensão |
+| `tarefa/ligar.test.mjs` | a leitura das variáveis `KIT_TAREFA_*`, os nomes das ferramentas e as definições que a extensão registra, com a execução de verdade da `rodar_testes` |
+| `tarefa/motor.test.mjs` | as opções `tarefa` e `extensoesSemFerramenta`: os argumentos e o ambiente que o motor monta, com um programa de mentira no lugar do Pi |
+| `tarefa/integracao.test.mjs` | as ferramentas da tarefa no Pi de verdade, lidas no tráfego gravado: a ordem das ferramentas no pedido, a saída do teste como resultado, duas chamadas em ordem, o erro da ferramenta, o estado de uma mensagem para a outra e o perfil carregado |
 
-Os testes de `integracao.test.mjs` e de `retomada/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
+Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs` e de `tarefa/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
 
 ## Limites
 

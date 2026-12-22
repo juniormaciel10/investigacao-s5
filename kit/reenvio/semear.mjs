@@ -58,7 +58,7 @@ Modos, para cada passo listado em --ciclos:
   continuar  só a mensagem de continuar, sem o anúncio do assistente.
 
 Com base da Responses, o que entra são itens do "input": o anúncio é um item de mensagem do assistente
-e a mensagem de continuar é um item de usuário. No modo narrado o anúncio entra depois do item de
+e a mensagem de continuar é um item de usuário. No modo narrado o anúncio entra depois dos itens de
 raciocínio da resposta seguinte, se houver, e antes das chamadas dela.
 
 O texto plantado é inventado e depende só do número do passo. Nada é enviado à API.
@@ -129,6 +129,11 @@ function acharFronteiras(mensagens) {
   return fronteiras;
 }
 
+/** Diz se um caminho gravado é o da rota da Responses: sem a consulta e sem as barras do fim, termina em /responses. */
+export function ehRotaDaResponses(caminho) {
+  return typeof caminho === 'string' && /\/responses$/.test(caminho.split('?')[0].replace(/\/+$/, ''));
+}
+
 // Diz de que API é o corpo: "chat" com "messages" em lista, "responses" com "input" em lista.
 // Com o caminho gravado em mãos, confere se ele é o da mesma API.
 function apiDoCorpo(corpo, caminho) {
@@ -139,8 +144,7 @@ function apiDoCorpo(corpo, caminho) {
   const api = temInput ? 'responses' : 'chat';
   if (caminho !== undefined && caminho !== null) {
     if (typeof caminho !== 'string') throw new TypeError('semear pede caminho como texto.');
-    const rotaDaResponses = /\/responses$/.test(caminho.split('?')[0].replace(/\/+$/, ''));
-    if (rotaDaResponses !== (api === 'responses')) {
+    if (ehRotaDaResponses(caminho) !== (api === 'responses')) {
       throw new RangeError(`o corpo é da ${api === 'responses' ? 'Responses' : 'Chat Completions'} e o caminho gravado é "${caminho}": a base não é de uma API só`);
     }
   }
@@ -209,8 +213,26 @@ export function idDeMensagemSemAssinatura(numeroDaMensagem, textoNaResposta = 0)
   return textoNaResposta === 0 ? `msg_pi_${numeroDaMensagem}` : `msg_pi_${numeroDaMensagem}_${textoNaResposta}`;
 }
 
+/**
+ * Passos que já têm fronteira num corpo, em ordem crescente. A fronteira do passo N é a posição logo
+ * depois do último resultado da resposta que gravou saida/passo-NN.txt, a mesma em que o semear planta
+ * o ciclo do passo. Vale para corpo da Chat Completions (com "messages") e da Responses (com "input"
+ * em lista). caminho é opcional: se vier e for de outra API, a lista sai vazia.
+ * Corpo que não é de cadeia (sem "messages" e sem "input" em lista, ou com os dois) devolve lista vazia.
+ */
+export function passosComFronteira(corpo, caminho) {
+  let api;
+  try {
+    api = apiDoCorpo(corpo, caminho);
+  } catch {
+    return [];
+  }
+  const fronteiras = api === 'responses' ? acharFronteirasDaResponses(corpo.input) : acharFronteiras(corpo.messages.filter((m) => m !== null && typeof m === 'object'));
+  return [...fronteiras.keys()].sort((a, b) => a - b);
+}
+
 // Planta os ciclos no "input" de um pedido da Responses e, se pedido, tira os itens de raciocínio.
-function semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio }) {
+function semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio, noFim }) {
   const corpo = structuredClone(entrada);
   const input = corpo.input;
   const itensAntes = input.length;
@@ -222,8 +244,9 @@ function semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurrao
   [...ciclos].sort((a, b) => b - a).forEach((passo) => {
     const onde = fronteiras.get(passo);
     if (onde === undefined) throw new Error(`a base não tem a gravação do passo ${passo}`);
-    if (onde >= input.length) throw new Error(`o passo ${passo} é o último do corpo: o ciclo ficaria depois do ponto medido`);
-    if (!ehItemDoAssistente(input[onde])) throw new Error(`depois do passo ${passo} vem um item "${input[onde]?.role ?? input[onde]?.type}", e não a resposta seguinte do assistente`);
+    const fimDoCorpo = onde >= input.length;
+    if (fimDoCorpo && !(noFim && modo !== 'narrado')) throw new Error(`o passo ${passo} é o último do corpo: o ciclo ficaria depois do ponto medido`);
+    if (!fimDoCorpo && !ehItemDoAssistente(input[onde])) throw new Error(`depois do passo ${passo} vem um item "${input[onde]?.role ?? input[onde]?.type}", e não a resposta seguinte do assistente`);
     const texto = anuncioDoPasso(passo, anuncios);
     // O id entra depois de todas as inserções, quando o número da mensagem já é o do corpo final.
     const anuncio = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: texto, annotations: [] }], status: 'completed', id: null };
@@ -299,6 +322,9 @@ export function anuncioDoPasso(passo, anuncios = ANUNCIOS) {
  * Só vale com corpo da Chat Completions.
  * semRaciocinio: true tira do "input" todos os itens de tipo "reasoning", depois de plantar os ciclos.
  * Só vale com corpo da Responses.
+ * noFim: true aceita, nos modos "parada" e "continuar", um ciclo cuja fronteira é o fim do corpo (a
+ * gravação do passo é a última coisa do histórico): o ciclo entra no fim, e o corpo passa a terminar
+ * na mensagem de continuar. Sem a opção, esse caso é erro.
  * Na Responses o que entra são itens do "input": o anúncio é um item de mensagem do assistente, com o
  * id que o Pi dá a um texto sem identificador da API (idDeMensagemSemAssinatura), e a mensagem de
  * continuar é um item de usuário. No modo "narrado" o anúncio entra depois dos itens de raciocínio da
@@ -310,7 +336,7 @@ export function anuncioDoPasso(passo, anuncios = ANUNCIOS) {
  * mensagensDepois), semRaciocinio, raciocinioTirados (quantos itens "reasoning" saíram) e, em cada
  * item de plantados, o id da mensagem de anúncio (null no modo "continuar").
  */
-export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTarefa, ciclos = [], modo = 'parada', empurrao = EMPURRAO, anuncios = ANUNCIOS, lastro = null, empurraoUltimo = null, sistemaAcrescentar = null, semRaciocinio = false, caminho } = {}) {
+export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTarefa, ciclos = [], modo = 'parada', empurrao = EMPURRAO, anuncios = ANUNCIOS, lastro = null, empurraoUltimo = null, sistemaAcrescentar = null, semRaciocinio = false, noFim = false, caminho } = {}) {
   if (!Array.isArray(ciclos) || ciclos.some((c) => !Number.isInteger(c) || c < 1)) throw new RangeError('semear pede ciclos como números de passo inteiros.');
   if (!MODOS.includes(modo)) throw new RangeError('semear pede modo parada, narrado ou continuar.');
   if (typeof empurrao !== 'string' || empurrao === '') throw new TypeError('semear pede empurrao como texto.');
@@ -320,10 +346,11 @@ export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTare
   if (!Array.isArray(anuncios) || anuncios.length === 0 || anuncios.some((a) => typeof a !== 'string' || a === '')) throw new TypeError('semear pede anuncios como lista de textos.');
   if (tarefa !== 't1' && tarefa !== 't8') throw new RangeError(`a base é da tarefa "${tarefa}"; semear só conhece a cadeia (t1 e t8)`);
   if (typeof semRaciocinio !== 'boolean') throw new TypeError('semear pede semRaciocinio como true ou false.');
+  if (typeof noFim !== 'boolean') throw new TypeError('semear pede noFim como true ou false.');
   const api = apiDoCorpo(entrada, caminho);
   if (api === 'responses') {
     if (lastro) throw new RangeError('lastro não vale com base da Responses: só com base da Chat Completions.');
-    return semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio });
+    return semearNaResponses(entrada, { ciclos, modo, empurrao, anuncios, empurraoUltimo, sistemaAcrescentar, semRaciocinio, noFim });
   }
   if (semRaciocinio) throw new RangeError('semRaciocinio não vale com base da Chat Completions: só com base da Responses.');
   const corpo = structuredClone(entrada);
@@ -338,8 +365,9 @@ export function semear({ corpo: entrada, tarefa, semente, passos, arquivosDaTare
   [...ciclos].sort((a, b) => b - a).forEach((passo) => {
     const onde = fronteiras.get(passo);
     if (onde === undefined) throw new Error(`a base não tem a gravação do passo ${passo}`);
-    if (onde >= corpo.messages.length) throw new Error(`o passo ${passo} é o último do corpo: o ciclo ficaria depois do ponto medido`);
-    if (corpo.messages[onde].role !== 'assistant') throw new Error(`depois do passo ${passo} vem uma mensagem "${corpo.messages[onde].role}", e não a resposta seguinte do assistente`);
+    const fimDoCorpo = onde >= corpo.messages.length;
+    if (fimDoCorpo && !(noFim && modo !== 'narrado')) throw new Error(`o passo ${passo} é o último do corpo: o ciclo ficaria depois do ponto medido`);
+    if (!fimDoCorpo && corpo.messages[onde].role !== 'assistant') throw new Error(`depois do passo ${passo} vem uma mensagem "${corpo.messages[onde].role}", e não a resposta seguinte do assistente`);
     const texto = anuncioDoPasso(passo, anuncios);
     const continuar = { role: 'user', content: [{ type: 'text', text: empurraoUltimo !== null && passo === ultimoPasso ? empurraoUltimo : empurrao }] };
     if (modo === 'parada') corpo.messages.splice(onde, 0, { role: 'assistant', content: texto }, continuar);
@@ -418,7 +446,8 @@ export function executarLinhaDeComando(argumentos, { saida = process.stdout, err
     const config = JSON.parse(fs.readFileSync(path.join(pastaExecucao, 'config.json'), 'utf8'));
     const gravado = JSON.parse(fs.readFileSync(arquivoBase, 'utf8'));
     let arquivosDaTarefa;
-    if (opcoes.lastro) {
+    // Com base da Responses o semear recusa o lastro como erro de uso: a pasta da tarefa nem é lida.
+    if (opcoes.lastro && !Array.isArray(gravado.corpoPedido?.input)) {
       arquivosDaTarefa = {};
       const pastaEtapas = path.join(pastaExecucao, 'tarefa', 'etapas');
       for (const nome of fs.readdirSync(pastaEtapas)) {

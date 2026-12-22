@@ -145,11 +145,15 @@ Pontos que valem para todas as execuções da variante:
 | R14 | base sem `/v1` no fim | rota `/responses` no lugar de `/v1/responses` | sim |
 | R15 | servidor devolve raciocínio cifrado e `phase` | nenhuma diferença no primeiro pedido | sim |
 | R16 | servidor devolve raciocínio em texto | nenhuma diferença no primeiro pedido | sim |
+| R17 | `samplingParamsByThinkingLevel` com `reasoning: { effort }` em `minimal`, `low`, `medium` e `high`, no nível `high` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"high"}` | sim |
+| R18 | o mesmo `samplingParamsByThinkingLevel`, no nível `minimal` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"minimal"}` | sim |
+| R19 | o mesmo `samplingParamsByThinkingLevel`, no nível `off` | sai `include`; `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"none"}` | sim |
+| R20 | o `samplingParams` da R13, no nível `minimal` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"high"}` | sim |
 
 ### O que nenhum campo `compat` desliga
 
 - A lista de campos `compat` da documentação do Pi não tem chave para `store: false`, `stream: true` nem `include`. Nas sondas, `include` só saiu com o nível `off` (R10).
-- `summary: "auto"` dentro de `reasoning` também não tem chave. A sonda R13 mostra um contorno: o campo `samplingParams` do modelo troca o `reasoning` inteiro do corpo.
+- `summary: "auto"` dentro de `reasoning` também não tem chave. A sonda R13 mostra um contorno: no nível `high`, o campo `samplingParams` do modelo troca o `reasoning` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi, e as sondas R17 a R19 fazem a troca por nível, com `samplingParamsByThinkingLevel`. A tabela mostra o que saiu em cada uma.
 - Nenhum dos valores testados de `sessionAffinityFormat` tira todos os cabeçalhos de sessão: `openai-nosession` tira `session-id` e deixa `x-client-request-id` (R4); `openrouter` troca os dois por `x-session-id` (R5).
 - Os cabeçalhos `x-stainless-*` e o `user-agent` apareceram em todas as sondas, com os mesmos nomes.
 

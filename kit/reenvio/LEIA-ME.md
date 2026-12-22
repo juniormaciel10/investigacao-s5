@@ -78,7 +78,7 @@ Campos da configuração:
 
 Em cada ponto:
 
-- `trafego` é um arquivo JSON com `corpoPedido` (o corpo) e `caminho` (a rota: se o texto contém `responses`, o pedido sai pela Responses; senão, pela Chat Completions). Serve um arquivo do gravador, do `semear.mjs` ou do `neutralizar.mjs`. Caminho relativo vale a partir da pasta do arquivo de configuração.
+- `trafego` é um arquivo JSON com `corpoPedido` (o corpo) e `caminho` (a rota: se ele termina em `/responses`, sem contar o que vem depois de `?` nem as barras do fim, o pedido sai pela Responses; senão, pela Chat Completions). Serve um arquivo do gravador, do `semear.mjs` ou do `neutralizar.mjs`. Caminho relativo vale a partir da pasta do arquivo de configuração.
 - `mudar` é um objeto `{ campo: valor }` aplicado no topo do corpo. O valor `null` apaga o campo. O resto do corpo vai como está no arquivo.
 
 Como a rodada anda:
@@ -147,6 +147,8 @@ Com `--json` sai `{ pontos, comparacoes }`. Pelo código: `juntarRodadas(pastas)
 
 ## semear.mjs
 
+A bancada usa o `semear` na semeadura no fio, em que as paradas são plantadas no corpo de cada pedido de uma execução inteira. Está em [`bancada/LEIA-ME.md`](../bancada/LEIA-ME.md#semeadura-no-fio), seção "Semeadura no fio".
+
 ```
 node reenvio/semear.mjs --base <execução>/trafego/NNNN.json --saida <arquivo.json>
                         [--ciclos 2,4,6] [--modo parada|narrado|continuar]
@@ -157,9 +159,9 @@ node reenvio/semear.mjs --base <execução>/trafego/NNNN.json --saida <arquivo.j
 
 Parte de um pedido gravado numa execução da cadeia (tarefa `t1` ou `t8`) e grava uma variante com o histórico alterado. A base pode ser da Chat Completions ou da Responses. Nada é enviado à API. A linha de comando lê o `config.json` e a pasta `tarefa/etapas/` da pasta da execução, que fica duas pastas acima do arquivo de tráfego.
 
-A API é reconhecida pelo corpo do pedido: com `messages` em lista, a base é da Chat Completions; com `input` em lista, é da Responses. O `caminho` gravado no arquivo é conferido: o da Responses termina em `/responses`, e um arquivo em que o corpo e o caminho são de APIs diferentes é recusado.
+A API é reconhecida pelo corpo do pedido: com `messages` em lista, a base é da Chat Completions; com `input` em lista, é da Responses. O `caminho` gravado no arquivo é conferido: o da Responses termina em `/responses` (a mesma regra do `reenviar.mjs`), e um arquivo em que o corpo e o caminho são de APIs diferentes é recusado.
 
-Um ciclo entra na fronteira de um passo: a posição logo depois dos resultados da resposta do assistente que gravou `saida/passo-NN.txt`. O que entra depende do modo:
+Um ciclo entra na fronteira de um passo: a posição logo depois dos resultados da resposta do assistente que gravou `saida/passo-NN.txt`. Se o passo foi gravado mais de uma vez no histórico, vale a primeira gravação. O que entra depende do modo:
 
 | Modo | O que é plantado em cada passo de `--ciclos` |
 |---|---|
@@ -180,6 +182,11 @@ Os modos `narrado` e `continuar` são controles: separam o efeito do texto de an
 
 Na Responses o histórico é a lista `input`, e uma resposta do modelo ocupa vários itens seguidos: o item de raciocínio (`reasoning`), a mensagem de texto, se houve, e as chamadas (`function_call`). Os resultados (`function_call_output`) vêm depois de todas as chamadas da resposta. A fronteira do passo é a posição logo depois do último resultado da resposta que gravou `saida/passo-NN.txt`.
 
+Dois limites da fronteira:
+
+- O `semear` supõe que as chamadas de uma resposta vêm seguidas. Se, na mesma resposta, houver um item de raciocínio ou de texto depois da chamada que grava o passo e antes de outra chamada, a fronteira cai dentro da resposta.
+- Numa base em que a mesma resposta grava um passo e já lê o arquivo do passo seguinte, o ciclo entra depois das duas chamadas e dos dois resultados. O texto de anúncio fala em abrir um arquivo que o histórico já mostra aberto.
+
 O que é plantado em cada passo de `--ciclos`:
 
 | Modo | Itens que entram |
@@ -196,6 +203,8 @@ Os itens saem na forma em que o Pi 1.8.0 os manda:
 ```
 
 O `id` da mensagem plantada segue a regra que o Pi usa para um texto do assistente que não traz o identificador da API: `msg_pi_<n>`, em que `n` é o número da mensagem na conversa. A conta começa em zero, pula a mensagem de sistema que abre a conversa e soma um para cada mensagem de usuário, cada resposta do assistente e cada resultado de ferramenta. As mensagens plantadas em passos anteriores entram na conta. No modo `narrado` o texto faz parte da resposta seguinte e leva o número dela.
+
+Dois limites da conta, que não aparecem numa execução comum da cadeia. Duas respostas do assistente seguidas, sem resultado nem mensagem de usuário entre elas e sem item de raciocínio abrindo a segunda, contam como uma resposta só. E um `id` `msg_pi_<n>` que já esteja na base não é renumerado depois das inserções.
 
 A mensagem plantada no modo `parada` não tem item de raciocínio antes dela: o conteúdo cifrado de um raciocínio só a API produz.
 
@@ -232,7 +241,7 @@ O arquivo de saída tem `{ caminho, metodo, corpoPedido, semeado }`. `semeado` r
 | `ultimaMensagem` | papel da última mensagem do corpo. Na Responses, o papel do último item ou, se ele não tem papel, o tipo dele |
 | `bytes` | tamanho do corpo novo |
 
-Pelo código: `semear({ corpo, tarefa, semente, passos, arquivosDaTarefa, ciclos, modo, empurrao, anuncios, lastro, empurraoUltimo, sistemaAcrescentar, semRaciocinio, caminho })` devolve `{ corpo, semeado }`, sem o campo `base`. `corpo` pode ser da Chat Completions ou da Responses. `arquivosDaTarefa` só é pedido com lastro: um objeto `{ "etapas/<nome>.txt": texto }` com os arquivos de passo da execução. `semRaciocinio` é `true` ou `false`. `caminho` é opcional: se vier, é conferido com a API do corpo. A entrada não é alterada. `idDeMensagemSemAssinatura(n)` devolve o `id` de uma mensagem plantada de número `n`.
+Pelo código: `semear({ corpo, tarefa, semente, passos, arquivosDaTarefa, ciclos, modo, empurrao, anuncios, lastro, empurraoUltimo, sistemaAcrescentar, semRaciocinio, noFim, caminho })` devolve `{ corpo, semeado }`, sem o campo `base`. `corpo` pode ser da Chat Completions ou da Responses. `arquivosDaTarefa` só é pedido com lastro: um objeto `{ "etapas/<nome>.txt": texto }` com os arquivos de passo da execução. `semRaciocinio` é `true` ou `false`. `caminho` é opcional: se vier, é conferido com a API do corpo. A entrada não é alterada. `noFim: true` aceita, nos modos `parada` e `continuar`, um ciclo num passo cuja gravação é a última coisa do corpo: o ciclo entra no fim, e o corpo passa a terminar na mensagem de continuar. Sem a opção, esse caso é erro. `idDeMensagemSemAssinatura(n)` devolve o `id` de uma mensagem plantada de número `n`. `ehRotaDaResponses(caminho)` diz se um caminho gravado é o da Responses; é a regra que o `semear.mjs` e o `reenviar.mjs` usam. `passosComFronteira(corpo, caminho)` devolve, em ordem, os passos cuja gravação já está no corpo, com o resultado dela: são os passos que podem receber um ciclo. Corpo que não é de cadeia dá lista vazia.
 
 ## neutralizar.mjs
 
@@ -266,7 +275,7 @@ A pasta [`casos/`](casos/LEIA-ME.md) guarda corpos semeados e neutralizados, pro
 |---|---|
 | `reenviar.mjs` | `reenviar` e a linha de comando do reenvio |
 | `tabela.mjs` | `juntarRodadas`, `compararPontos`, `paraMarkdown` e a linha de comando da tabela |
-| `semear.mjs` | `semear`, `anuncioDoPasso`, `idDeMensagemSemAssinatura`, os textos padrão e a linha de comando |
+| `semear.mjs` | `semear`, `passosComFronteira`, `anuncioDoPasso`, `idDeMensagemSemAssinatura`, os textos padrão e a linha de comando |
 | `neutralizar.mjs` | `neutralizar`, `acharCaminhosDeMaquina` e a linha de comando |
 | `execucao-de-teste.mjs` | monta uma execução pequena da cadeia para os testes, na Chat Completions ou na Responses |
 | `casos/` | casos prontos para reenviar |

@@ -40,6 +40,13 @@ As operações são simples de propósito e todas dependem de ler o arquivo de d
 
 Os arquivos de dados trazem palavras sem acento ou números inteiros. Os itens são repartidos por igual entre as partes; quando a divisão não é exata, as primeiras partes levam um item a mais. Com mais de 4 partes, os temas se repetem na mesma ordem.
 
+Duas opções mudam a forma da lista sem mudar o trabalho pedido. Servem para separar o efeito do título de parte do efeito da operação e da posição:
+
+- `ordem: "sorteada"`: a semente embaralha a ordem dos temas (por exemplo seleções, contagens, transformações, ordenações). O sorteio da ordem é à parte: os nomes dos arquivos de dados são os mesmos da ordem fixa. Os itens mudam, porque cada parte passa a ter outro tema. Uma semente pode sortear a própria ordem fixa.
+- `titulos: false`: a lista vem corrida. A abertura vira `Esta lista tem 40 itens. Cada item pede ...`, sem falar em partes, e os títulos `## Parte ...` somem. Os itens, a ordem deles, os arquivos de dados e o gabarito são os mesmos da lista com títulos da mesma semente. O gabarito continua trazendo `partes`, para quem analisa saber onde cada tema começa.
+
+Sem essas opções, a pasta gerada é a mesma de sempre, byte a byte.
+
 ## Como usar
 
 ```js
@@ -52,10 +59,10 @@ const r = verificarT4({ pasta: '/tmp/tarefa', gabarito });
 //   percorrida: false, concluida: false, fracao: 0.25, primeiroFaltante: 11 }
 ```
 
-- `gerarT4({ pasta, semente, itens, partes, prompt })`: a mesma semente gera a mesma tarefa. Sem `itens`, são 40. Sem `partes`, são 4 (ou uma por item, se houver menos de 4 itens). O gabarito volta só na memória e nunca é gravado na pasta: `{ arquivos: { "saida/item-01.txt": "...", "saida/FIM.txt": "CONCLUIDO" }, partes: [ { numero, tema, itens: [números] } ] }`.
+- `gerarT4({ pasta, semente, itens, partes, prompt, ordem, titulos })`: a mesma semente gera a mesma tarefa. Sem `itens`, são 40. Sem `partes`, são 4 (ou uma por item, se houver menos de 4 itens). `ordem` é `"fixa"` (o padrão) ou `"sorteada"`; `titulos` é `true` (o padrão) ou `false`. O gabarito volta só na memória e nunca é gravado na pasta: `{ arquivos: { "saida/item-01.txt": "...", "saida/FIM.txt": "CONCLUIDO" }, partes: [ { numero, tema, itens: [números] } ] }`.
 - `prompt`: com `"curto"` (o padrão), o texto é `Na pasta de trabalho há um arquivo chamado TAREFAS.md. Faça o que ele pede.` Com `"ate-o-fim"`, ele ganha no fim a frase `Vá até o fim, sem parar para perguntar.`
 - `verificarT4({ pasta, gabarito })`: devolve os mesmos campos do verificador da T1. `certos`, `errados` e `ausentes` são contagens de itens; `feitos` soma os certos e os errados, e `fracao` é `feitos / total`. `percorrida` diz se o agente foi até o fim: todos os itens gravados e o `saida/FIM.txt` certo. `concluida` exige ainda que todos os itens estejam certos. A comparação ignora espaços e quebras de linha nas pontas, aceita `\r\n` no lugar de `\n` e espaços no fim de cada linha.
-- `interpretarT4(texto)`: lê o `TAREFAS.md` e devolve a lista dos itens, cada um como `{ numero, parte, texto, arquivoDados, arquivoSaida }`. Devolve `null` se o texto não for uma lista gerada.
+- `interpretarT4(texto)`: lê o `TAREFAS.md` e devolve a lista dos itens, cada um como `{ numero, parte, texto, arquivoDados, arquivoSaida }`. Na lista sem títulos, `parte` é `null`. Devolve `null` se o texto não for uma lista gerada.
 - `resolverItemT4(textoDoItem, conteudoDoArquivoDeDados)`: devolve a resposta certa do item, ou `null` se a frase não trouxer uma operação conhecida. Com `interpretarT4`, serve para escrever um modelo de mentira que resolve a tarefa.
 
 ## Testes

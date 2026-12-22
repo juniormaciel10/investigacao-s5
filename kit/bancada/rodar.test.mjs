@@ -445,7 +445,7 @@ test('opcoesTarefa chega ao gerador e fica na configuração gravada', async (t)
 
 test('opcoesTarefa errada e tarefa desconhecida são recusadas antes de criar qualquer coisa', async (t) => {
   const a = await preparar(t, { modelo: 'eco' });
-  await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't9' }), /as tarefas são: t1, t8, t4, t3\./);
+  await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't0' }), /as tarefas são: t1, t8, t4, t3, t2, t9\./);
   await assert.rejects(rodarExecucao({ ...a.base, tarefa: 'toString' }), /tarefa desconhecida/);
   await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't4', opcoesTarefa: 'partes=2' }), /opcoesTarefa/);
   await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't4', opcoesTarefa: { partes: 13 } }), /partes/);
@@ -537,9 +537,9 @@ test('linha de comando: --opcoes-tarefa, tarefas na ajuda e erro de tarefa desco
   t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
   const ajuda = capturar();
   assert.equal(await executarLinhaDeComando(['--ajuda'], { saida: ajuda, erro: capturar() }), 0);
-  assert.match(ajuda.texto(), /--tarefa <nome> +tarefa: t1, t8, t4, t3 /);
+  assert.match(ajuda.texto(), /--tarefa <nome> +tarefa: t1, t8, t4, t3, t2, t9 /);
   assert.match(ajuda.texto(), /--opcoes-tarefa <json>/);
-  for (const nome of ['t1', 't8', 't4', 't3']) assert.match(ajuda.texto(), new RegExp(`^  ${nome}  \\S`, 'm'));
+  for (const nome of ['t1', 't8', 't4', 't3', 't2', 't9']) assert.match(ajuda.texto(), new RegExp(`^  ${nome}  \\S`, 'm'));
 
   const c = lerOpcoes(['--saida', pasta, '--tarefa', 't4', '--passos', '40', '--opcoes-tarefa', '{"partes":8}']);
   assert.deepEqual({ tarefa: c.tarefa, passos: c.passos, opcoesTarefa: c.opcoesTarefa }, { tarefa: 't4', passos: 40, opcoesTarefa: { partes: 8 } });
@@ -552,9 +552,9 @@ test('linha de comando: --opcoes-tarefa, tarefas na ajuda e erro de tarefa desco
   assert.throws(() => lerOpcoes(['--saida', pasta, '--opcoes-tarefa', '[1]']), /--opcoes-tarefa pede um objeto JSON/);
 
   const erro = capturar();
-  const codigo = await executarLinhaDeComando(['--saida', pasta, '--tarefa', 't9', '--base-url', 'http://127.0.0.1:9'], { saida: capturar(), erro });
+  const codigo = await executarLinhaDeComando(['--saida', pasta, '--tarefa', 't0', '--base-url', 'http://127.0.0.1:9'], { saida: capturar(), erro });
   assert.equal(codigo, 2);
-  assert.match(erro.texto(), /as tarefas são: t1, t8, t4, t3\./);
+  assert.match(erro.texto(), /as tarefas são: t1, t8, t4, t3, t2, t9\./);
   const erro2 = capturar();
   assert.equal(await executarLinhaDeComando(['--saida', pasta, '--tarefa', 't3', '--opcoes-tarefa', '{"partes":2}', '--base-url', 'http://127.0.0.1:9'], { saida: capturar(), erro: erro2 }), 2);
   assert.match(erro2.texto(), /não conhece a opção "partes"/);
@@ -593,7 +593,7 @@ test('pasta de execução pela metade é posta de lado; execução com resultado
 
 test('configuração errada é recusada antes de criar qualquer coisa', async (t) => {
   const a = await preparar(t, { modelo: 'eco' });
-  await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't9' }), /tarefa/);
+  await assert.rejects(rodarExecucao({ ...a.base, tarefa: 't0' }), /tarefa/);
   await assert.rejects(rodarExecucao({ ...a.base, camada: 'outra' }), /camada/);
   await assert.rejects(rodarExecucao({ ...a.base, api: 'x' }), /api/);
   await assert.rejects(rodarExecucao({ ...a.base, passos: 0 }), /passos/);

@@ -6,14 +6,14 @@ Tudo o que esta investigação roda está aqui: as tarefas, o agente mínimo, a 
 
 | Pasta | O que é |
 |---|---|
-| [`tarefas/`](tarefas/LEIA-ME-t1.md) | Tarefas geradas por semente, com verificador: a cadeia de passos (T1 e T8), a lista de operações em partes ([T4](tarefas/LEIA-ME-t4.md)) e a mesma mudança em vários arquivos ([T3](tarefas/LEIA-ME-t3.md)) |
+| [`tarefas/`](tarefas/LEIA-ME-t1.md) | Tarefas geradas por semente, com verificador: a cadeia de passos (T1 e T8), a lista de operações em partes ([T4](tarefas/LEIA-ME-t4.md)), a mesma mudança em vários arquivos ([T3](tarefas/LEIA-ME-t3.md)), a biblioteca em fases ([T2](tarefas/LEIA-ME-t2.md)) e a fila de registros entregue por uma ferramenta ([T9](tarefas/LEIA-ME-t9.md)). Uma tarefa pode trazer ferramentas próprias para o agente |
 | [`bancada/`](bancada/LEIA-ME.md) | Roda uma tarefa num agente, manda continuar quando ele para e grava o resultado. Roda lotes com orçamento e retomada |
 | [`agente-minimo/`](agente-minimo/LEIA-ME.md) | O menor agente que serve para o teste: um laço de pedidos e ferramentas, na Chat Completions e na Responses |
 | [`pi/`](pi/LEIA-ME.md) | O Pi de verdade na bancada, em perfil isolado: limpo ou carregado com instruções longas e muitas ferramentas |
 | [`gravador/`](gravador/LEIA-ME.md) | Proxy local que grava cada pedido e cada pedaço da resposta, com os segredos mascarados |
 | [`servidor-falso/`](servidor-falso/LEIA-ME.md) | Servidor local que responde como a API, guiado por roteiro, para ensaiar sem custo e sem rede |
 | [`reenvio/`](reenvio/LEIA-ME.md) | Reenvia o corpo exato de um pedido gravado e conta a forma das respostas. Planta histórico num pedido gravado e tira dele os caminhos da máquina |
-| [`analise/`](analise/LEIA-ME.md) | Classificação das paradas, custo estimado, estatística e o resumo por célula |
+| [`analise/`](analise/LEIA-ME.md) | Classificação das paradas, custo estimado, estatística, o resumo por célula, a exposição de cada execução e a espera no meio do fluxo |
 | [`sondas/`](sondas/LEIA-ME.md) | Pedidos pequenos que conferem campo a campo o que a API aceita e devolve |
 | [`comum/`](comum/LEIA-ME.md) | Peças pequenas usadas pelo resto |
 
@@ -60,6 +60,8 @@ node analise/resumir.mjs --pasta ../execucoes/<id do lote>
 ```
 
 Para medir o efeito do histórico, a bancada tem o prefixo semeado: os primeiros passos da cadeia são feitos por um modelo de mentira, com paradas plantadas, e o resto pela API. Está na seção "Prefixo semeado" de [`bancada/LEIA-ME.md`](bancada/LEIA-ME.md#prefixo-semeado).
+
+Para medir o mesmo efeito com o modelo de verdade fazendo a cadeia inteira, nas duas APIs, a bancada tem a semeadura no fio: a partir de um passo combinado, o gravador planta as paradas no corpo de cada pedido, e o agente não vê nada disso. O `bancada/tabela-semeadura.mjs` confere e tabula um lote feito assim. Está na seção "Semeadura no fio" de [`bancada/LEIA-ME.md`](bancada/LEIA-ME.md#semeadura-no-fio).
 
 Para medir uma saída do lado do agente, a camada `pi` tem a retomada: uma extensão do Pi que tira do contexto a resposta em que o modelo anuncia e para, e refaz o pedido, com ou sem `tool_choice: "required"`. Está na seção "Retomada" de [`pi/LEIA-ME.md`](pi/LEIA-ME.md#retomada) e de [`bancada/LEIA-ME.md`](bancada/LEIA-ME.md#retomada).
 

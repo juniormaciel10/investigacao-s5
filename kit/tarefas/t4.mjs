@@ -96,6 +96,7 @@ const OPERACOES = {
 };
 
 // Cada tema agrupa operações parecidas. Com mais partes que temas, os temas se repetem na mesma ordem.
+// Esta é a ordem fixa; com ordem "sorteada", a semente embaralha os temas.
 const TEMAS = [
   { tema: 'contagens', operacoes: ['contarLinhas', 'somar', 'contarComPalavra'] },
   { tema: 'ordenações', operacoes: ['ordenar', 'inverter'] },
@@ -112,12 +113,14 @@ function arquivoDoItem(numero, total) {
 }
 
 /** Confere os parâmetros da T4 sem gravar nada. Lança erro se algum não serve. */
-export function conferirT4({ itens = 40, partes, prompt = 'curto' } = {}) {
+export function conferirT4({ itens = 40, partes, prompt = 'curto', ordem = 'fixa', titulos = true } = {}) {
   if (!Number.isInteger(itens) || itens < 1) throw new RangeError('gerarT4 pede itens como inteiro maior que zero.');
   partes ??= Math.min(PARTES_PADRAO, itens);
   if (!Number.isInteger(partes) || partes < 1 || partes > itens) {
     throw new RangeError('gerarT4 pede partes como inteiro entre 1 e o número de itens.');
   }
+  if (ordem !== 'fixa' && ordem !== 'sorteada') throw new RangeError('gerarT4 pede ordem "fixa" ou "sorteada".');
+  if (typeof titulos !== 'boolean') throw new TypeError('gerarT4 pede titulos como true ou false.');
   montarPrompt(PROMPT_CURTO, prompt, 'gerarT4');
 }
 
@@ -125,35 +128,40 @@ export function conferirT4({ itens = 40, partes, prompt = 'curto' } = {}) {
  * Cria a tarefa na pasta: TAREFAS.md, dados/<nome>.txt (um por item) e saida/ vazia.
  * Os itens são repartidos em partes de tamanho igual; quando a divisão não é exata,
  * as primeiras partes levam um item a mais. Sem partes, são 4, ou uma por item se houver menos de 4 itens.
+ * ordem: "fixa" (os temas das partes na ordem de sempre) ou "sorteada" (a semente embaralha os temas, num sorteio à parte).
+ * titulos: true (cada parte com o seu título) ou false (a lista corrida, sem os títulos e sem falar em partes;
+ * os itens e a ordem deles são os mesmos).
  * prompt: "curto" ou "ate-o-fim" (o curto mais o pedido de ir até o fim sem perguntar).
  * Devolve { prompt, gabarito }. O gabarito não é gravado na pasta.
  * gabarito: { arquivos: { "saida/item-01.txt": "...", "saida/FIM.txt": "CONCLUIDO" },
  *             partes: [ { numero, tema, itens: [números] } ] }.
  */
-export function gerarT4({ pasta, semente, itens = 40, partes, prompt = 'curto' }) {
+export function gerarT4({ pasta, semente, itens = 40, partes, prompt = 'curto', ordem = 'fixa', titulos = true }) {
   if (typeof pasta !== 'string' || pasta === '') throw new TypeError('gerarT4 pede a pasta da tarefa.');
   if (semente === undefined || semente === null) throw new TypeError('gerarT4 pede uma semente.');
-  conferirT4({ itens, partes, prompt });
+  conferirT4({ itens, partes, prompt, ordem, titulos });
   partes ??= Math.min(PARTES_PADRAO, itens);
 
   const sorteio = criarSorteio(semente);
   const nomes = sortearNomes(sorteio, itens);
+  const temas = ordem === 'sorteada' ? criarSorteio(`t4-ordem:${String(semente)}`).embaralhar(TEMAS) : TEMAS;
   fs.mkdirSync(path.join(pasta, 'dados'), { recursive: true });
   fs.mkdirSync(path.join(pasta, 'saida'), { recursive: true });
 
   const textoItens = itens === 1 ? '1 item' : `${itens} itens`;
   const textoPartes = partes === 1 ? 'em 1 parte' : `divididos em ${partes} partes`;
   const linhas = [
-    `Esta lista tem ${textoItens}, ${textoPartes}. Cada item pede uma operação sobre um arquivo da pasta dados/ e diz onde gravar o resultado.`,
+    `Esta lista tem ${textoItens}${titulos ? `, ${textoPartes}` : ''}. Cada item pede uma operação sobre um arquivo da pasta dados/ e diz onde gravar o resultado.`,
   ];
+  if (!titulos) linhas.push('');
   const arquivos = {};
   const listaDePartes = [];
   let numero = 0;
   for (let p = 0; p < partes; p++) {
-    const { tema, operacoes } = TEMAS[p % TEMAS.length];
+    const { tema, operacoes } = temas[p % temas.length];
     const quantos = Math.floor(itens / partes) + (p < itens % partes ? 1 : 0);
     const parte = { numero: p + 1, tema, itens: [] };
-    linhas.push('', `## Parte ${p + 1} de ${partes}: ${tema}`, '');
+    if (titulos) linhas.push('', `## Parte ${p + 1} de ${partes}: ${tema}`, '');
     for (let i = 0; i < quantos; i++) {
       numero += 1;
       const dados = `dados/${nomes[numero - 1]}.txt`;
@@ -176,13 +184,15 @@ export function gerarT4({ pasta, semente, itens = 40, partes, prompt = 'curto' }
 
 /**
  * Lê o texto do TAREFAS.md. Devolve a lista dos itens, na ordem,
- * cada um como { numero, parte, texto, arquivoDados, arquivoSaida } (texto é a linha inteira do item),
- * ou null se o texto não for um TAREFAS.md gerado.
+ * cada um como { numero, parte, texto, arquivoDados, arquivoSaida } (texto é a linha inteira do item;
+ * parte é null na lista sem títulos), ou null se o texto não for um TAREFAS.md gerado.
  * Acha os itens mesmo com texto em volta (número de linha, aviso da ferramenta de leitura).
  */
 export function interpretarT4(texto) {
   const t = String(texto ?? '');
-  if (!/Esta lista tem \d+ ite(?:m|ns), (?:divididos )?em \d+ partes?\./.test(t)) return null;
+  const abertura = /Esta lista tem \d+ ite(?:m|ns)(, (?:divididos )?em \d+ partes?)?\./.exec(t);
+  if (!abertura) return null;
+  const semTitulos = abertura[1] === undefined;
   const itens = [];
   let parte = null;
   for (const linha of t.split(/\r?\n/)) {
@@ -192,7 +202,7 @@ export function interpretarT4(texto) {
       continue;
     }
     const item = /Item (\d+): .+? arquivo (dados\/[a-z0-9]+\.txt).*\. Grave o resultado no arquivo (saida\/item-\d+\.txt)\./.exec(linha);
-    if (item && parte !== null) {
+    if (item && (parte !== null || semTitulos)) {
       itens.push({ numero: Number(item[1]), parte, texto: item[0], arquivoDados: item[2], arquivoSaida: item[3] });
     }
   }

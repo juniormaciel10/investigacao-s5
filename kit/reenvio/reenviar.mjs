@@ -7,6 +7,7 @@ import { pedirUmaVez, chaveParaBase, ErroDePedido } from '../agente-minimo/respo
 import { formaDaSaida, FORMAS } from '../agente-minimo/reamostrar.mjs';
 import { custo } from '../analise/custo.mjs';
 import { wilson } from '../analise/estatistica.mjs';
+import { ehRotaDaResponses } from './semear.mjs';
 
 export const BASE_PADRAO = 'https://chat.maritaca.ai/api';
 const TAMANHO_DO_TEXTO = 500;
@@ -104,7 +105,7 @@ function prepararPonto(ponto, pastaDaConfig) {
     if (valor === null) delete corpo[campo];
     else corpo[campo] = valor;
   }
-  const api = gravado.caminho.includes('responses') ? 'responses' : 'chat';
+  const api = ehRotaDaResponses(gravado.caminho) ? 'responses' : 'chat';
   return { nome: ponto.nome, trafego: ponto.trafego, mudar: ponto.mudar ?? null, corpo, api, modelo: corpo.model };
 }
 

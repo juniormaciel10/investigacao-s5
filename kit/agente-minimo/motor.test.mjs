@@ -413,3 +413,99 @@ test('criarMotor recusa opções erradas, e o motor fechado não envia', async (
   await assert.rejects(motor.enviar('Oi'), /fechado/);
   assert.equal(fs.existsSync(a.pastaRegistro), false);
 });
+
+// Ferramentas de tarefa de teste: uma soma que recusa argumentos errados e uma que anota a ordem das chamadas.
+function ferramentasDaTarefaDeTeste(ordem) {
+  return [
+    {
+      nome: 'somar', descricao: 'Soma dois números.',
+      parametros: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] },
+      executar: async (argumentos) => {
+        ordem.push(`somar:início:${JSON.stringify(argumentos)}`);
+        await new Promise((pronto) => setTimeout(pronto, 20));
+        ordem.push('somar:fim');
+        if (typeof argumentos.a !== 'number' || typeof argumentos.b !== 'number') throw new Error('a e b têm de ser números');
+        return String(argumentos.a + argumentos.b);
+      },
+    },
+    {
+      nome: 'anotar', descricao: 'Anota um texto.', parametros: { type: 'object', properties: { texto: { type: 'string' } } },
+      executar: (argumentos) => {
+        ordem.push(`anotar:${argumentos.texto}`);
+        return `anotado: ${argumentos.texto}`;
+      },
+    },
+  ];
+}
+
+for (const api of ['chat', 'responses']) {
+  test(`ferramentas da tarefa, ${api}: as definições entram depois das nativas, as chamadas rodam uma por vez e o erro volta ao modelo`, async (t) => {
+    const a = await preparar(t, { modelo: 'fixo', respostas: [
+      { texto: '', chamadas: [
+        { nome: 'somar', argumentos: { a: 2, b: 3 } },
+        { nome: 'anotar', argumentos: { texto: 'um' } },
+        { nome: 'somar', argumentos: { a: 'dois' } },
+        { nome: 'somar', argumentos: '{"a": 1' },
+        { nome: 'ls', argumentos: {} },
+      ] },
+      { texto: 'Pronto.', chamadas: [] },
+    ] }, { passos: 1 });
+    const ordem = [];
+    const motor = await criarMotor({ ...a.comuns, api, ferramentasDaTarefa: ferramentasDaTarefaDeTeste(ordem) });
+    const r = await motor.enviar('Use as ferramentas.');
+    await motor.fechar();
+    assert.equal(r.encerramento, 'assentou');
+    assert.equal(r.ultimoTexto, 'Pronto.');
+
+    const [primeiro, segundo] = a.servidor.pedidos.map((p) => p.corpo);
+    const definicoes = primeiro.tools.map((f) => (api === 'chat' ? f.function : f));
+    assert.deepEqual(definicoes.map((f) => f.name), ['read', 'write', 'ls', 'somar', 'anotar']);
+    assert.deepEqual([definicoes[3].description, definicoes[3].parameters], ['Soma dois números.', { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] }]);
+    // A função executar não vai ao pedido.
+    assert.ok(!JSON.stringify(primeiro.tools).includes('executar'));
+
+    const resultados = api === 'chat'
+      ? segundo.messages.filter((m) => m.role === 'tool').map((m) => m.content)
+      : segundo.input.filter((i) => i.type === 'function_call_output').map((i) => i.output);
+    assert.deepEqual(resultados, [
+      '5', 'anotado: um', 'Erro: a e b têm de ser números', 'Erro: os argumentos da chamada não são JSON válido.', 'INICIO.txt\netapas/\nsaida/',
+    ]);
+    assert.deepEqual(r.respostas[0].resultados.map((x) => [x.erro, x.invalida]), [[false, false], [false, false], [true, false], [true, true], [false, false]]);
+    // Uma chamada só começa quando a anterior acabou, na ordem da resposta. A chamada inválida não chega à ferramenta.
+    assert.deepEqual(ordem, ['somar:início:{"a":2,"b":3}', 'somar:fim', 'anotar:um', 'somar:início:{"a":"dois"}', 'somar:fim']);
+    // A trajetória guarda as definições sem a função.
+    assert.deepEqual(motor.trajetoria().find((i) => i.tipo === 'ferramentas').lista.map((f) => Object.keys(f)), Array(5).fill(['nome', 'descricao', 'parametros']));
+  });
+}
+
+test('ferramentas da tarefa: entram depois de rodar_testes e depois das definições alternativas, e nome repetido é recusado na criação', async (t) => {
+  const a = await preparar(t, { modelo: 'eco', texto: 'ok' }, { passos: 1 });
+  const daTarefa = ferramentasDaTarefaDeTeste([]);
+  const comTestes = await criarMotor({ ...a.comuns, api: 'chat', rodarTestes: async () => 'x', ferramentasDaTarefa: daTarefa });
+  await comTestes.enviar('Oi');
+  assert.deepEqual(a.servidor.pedidos[0].corpo.tools.map((f) => f.function.name), ['read', 'write', 'ls', 'rodar_testes', 'somar', 'anotar']);
+
+  const alternativas = [{ nome: 'edit', descricao: 'Edit a file.', parametros: { type: 'object', properties: {} } }, { nome: 'read', descricao: 'Read a file.', parametros: { type: 'object', properties: {} } }];
+  const comAlternativas = await criarMotor({ ...a.comuns, api: 'chat', ferramentas: alternativas, ferramentasDaTarefa: daTarefa });
+  await comAlternativas.enviar('Oi');
+  assert.deepEqual(a.servidor.pedidos[1].corpo.tools.map((f) => f.function.name), ['edit', 'read', 'somar', 'anotar']);
+
+  // Lista vazia e opção ausente dão o mesmo pedido.
+  const vazia = await criarMotor({ ...a.comuns, api: 'chat', ferramentasDaTarefa: [] });
+  await vazia.enviar('Oi');
+  const sem = await criarMotor({ ...a.comuns, api: 'chat' });
+  await sem.enviar('Oi');
+  assert.deepEqual(a.servidor.pedidos[2].corpo, a.servidor.pedidos[3].corpo);
+  assert.deepEqual(a.servidor.pedidos[3].corpo.tools.map((f) => f.function.name), ['read', 'write', 'ls']);
+
+  const chamada = (nome) => [{ nome, descricao: 'x', parametros: { type: 'object', properties: {} }, executar: () => 'x' }];
+  await assert.rejects(criarMotor({ ...a.comuns, api: 'chat', ferramentasDaTarefa: chamada('write') }), /"write" da tarefa: o agente já tem uma ferramenta com esse nome/);
+  await assert.rejects(criarMotor({ ...a.comuns, api: 'chat', rodarTestes: async () => 'x', ferramentasDaTarefa: chamada('rodar_testes') }), RangeError);
+  await assert.rejects(criarMotor({ ...a.comuns, api: 'chat', ferramentas: alternativas, ferramentasDaTarefa: chamada('edit') }), RangeError);
+  await assert.rejects(criarMotor({ ...a.comuns, api: 'chat', ferramentasDaTarefa: [...chamada('a'), ...chamada('a')] }), /mais de uma vez/);
+  await assert.rejects(criarMotor({ ...a.comuns, api: 'chat', ferramentasDaTarefa: { nome: 'a' } }), TypeError);
+  // Sem a opção antiga, a tarefa pode trazer a sua rodar_testes.
+  const propria = await criarMotor({ ...a.comuns, api: 'chat', ferramentasDaTarefa: chamada('rodar_testes') });
+  await propria.enviar('Oi');
+  assert.deepEqual(a.servidor.pedidos[4].corpo.tools.map((f) => f.function.name), ['read', 'write', 'ls', 'rodar_testes']);
+});

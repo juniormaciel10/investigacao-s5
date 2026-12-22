@@ -2,16 +2,18 @@
 
 Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentro de um agente de código? Esta investigação mede isso no [Pi](https://github.com/earendil-works/pi), procura a causa, testa correções e registra os outros defeitos que aparecerem. O material é feito para a equipe da Maritaca e para quem usa os modelos dela em agentes: cada achado vem com um roteiro que qualquer pessoa consegue rodar. É um trabalho independente, sem vínculo com a Maritaca AI.
 
-## Estado em 21 de dezembro de 2026
+## Estado em 22 de dezembro de 2026
 
 | | |
 |---|---|
-| Fase | Terceira volta de experimentos concluída |
-| Testes contra a API | 169 execuções de tarefa em lotes pré-registrados e quase 6 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Fase | Quarta volta de experimentos concluída, quinta em andamento |
+| Testes contra a API | 243 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
-| Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions |
-| Gasto na API | R$ 26,19 de um teto de R$ 35,00 |
+| Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions. Em execuções inteiras, 7 de 18 pararam, contra 15 de 18 sem o raciocínio, e as que pararam, pararam muito: a soma das paradas não caiu |
+| Espera de 30 segundos | Pela Responses, 8% das respostas ao Pi ficaram 30 segundos paradas antes de começar. A espera vem com o pedido do resumo do raciocínio: os mesmos pedidos esperaram em 50 de 50 reenvios com o resumo pedido e em nenhum de 50 sem ele |
+| O Pi sem o resumo | Uma linha na configuração do modelo tira o pedido de resumo. Em 24 execuções inteiras, nenhuma espera em 668 respostas sem o resumo, contra 6 em 553 com ele. No ponto medido, na soma dos dois modelos, as paradas não pioraram além da margem combinada: 54 de 300 sem o resumo, 53 de 300 com ele. Tudo foi medido no esforço `high` |
+| Gasto na API | R$ 30,68. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -113,9 +115,56 @@ Pela Chat Completions o raciocínio do `S5` não chega ao cliente, e o agente n�
 - Protege e não resolve: uma em cada quatro respostas ainda copia a parada.
 - Usar a Responses sem devolver o raciocínio não ajudou no `S5-br-sp`: 43 de 50, contra 46 na Chat. No `S5` a taxa caiu, mas ali a conversa pela Responses tem outra forma: o modelo junta duas chamadas por resposta e faz a cadeia com metade dos pedidos.
 - Nas paradas, o resumo do raciocínio que a API devolve descreve o trabalho seguindo, em 84 de 87. O modelo raciocina como quem vai continuar, e a resposta sai só com o anúncio.
-- É a medida de uma resposta. As execuções inteiras pela Responses ficam para a próxima volta.
+- É a medida de uma resposta. As execuções inteiras estão na seção seguinte.
 
 [Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
+
+### Execuções inteiras pela Responses
+
+A quarta volta mediu a tarefa inteira. O modelo de verdade faz a cadeia de 30 passos no Pi, e do passo 19 em diante cada pedido vai à API com uma parada plantada depois de cada um dos 18 primeiros passos. Os dois modelos somados:
+
+| Do passo 19 em diante | Execuções | Execuções com parada | Paradas |
+|---|---|---|---|
+| Responses, sem os itens de raciocínio no pedido | 18 | 15 | 54 |
+| Responses, com o raciocínio devolvido, como o Pi manda | 18 | 7 | 63 |
+| Chat Completions | 6 | 6 | 38 |
+
+- A regra escrita antes olhava a soma das paradas, e por ela o resultado é inconclusivo (p = 0,77). A previsão de que a soma cairia com o raciocínio devolvido estava errada.
+- Com o raciocínio devolvido, menos execuções param (p = 0,015), e as que param, param muito: 4 pararam depois de cada passo até o fim da tarefa, e 1 ficou presa, com 13 paradas seguidas e mil a três mil tokens de raciocínio em cada uma.
+- Sem o raciocínio, e pela Chat Completions, as paradas vêm logo depois do passo 19 e vão rareando.
+- A linha da Chat Completions é exploratória, com 6 execuções.
+
+[Resultado das execuções inteiras pela Responses](resultados/volta-4/semeadura-resultado.md).
+
+### A espera de 30 segundos
+
+Pela Responses, o Pi pede em todo pedido um resumo do raciocínio e mostra esse resumo como o pensamento do modelo. Nas execuções da quarta volta, 164 de 2.077 respostas ficaram 30 segundos paradas antes de começar, e as 164 vieram sem o resumo. Pela Chat Completions, que não tem resumo, nenhuma em 483.
+
+A quinta volta reenviou cinco pedidos cuja resposta tinha esperado:
+
+| Como o pedido vai | Respostas que esperaram 30 segundos |
+|---|---|
+| como o Pi mandou, com `summary: "auto"` | 50 de 50 |
+| o mesmo pedido, sem o campo `summary` | 0 de 50 |
+| o pedido seguinte da mesma conversa, como o Pi mandou | 0 de 50 |
+
+- Esses cinco pedidos esperaram em todos os reenvios, e o pedido seguinte de cada conversa não esperou nenhuma vez. A hora e o tamanho do raciocínio não bastam para explicar. Na medida seguinte, com outros pedidos, a espera veio só de vez em quando: 13 de 600 reenvios com o resumo pedido.
+- Com `summary: "concise"`, que a documentação lista como aceito, 399 de 400 respostas esperaram 30 segundos ou mais e vieram sem resumo, em duas rodadas.
+
+No Pi dá para tirar o pedido de resumo com uma linha na configuração do modelo. A quinta volta mediu o que isso muda, por reenvio e em execuções inteiras:
+
+| Medida | Com o resumo, como o Pi manda | Sem o resumo |
+|---|---|---|
+| Reenvio no ponto com 18 paradas no histórico: respostas sem chamada | 53 de 300 | 54 de 300 |
+| Reenvio: respostas que esperaram 30 segundos | 13 de 600 | 0 de 900 |
+| Execuções inteiras do Pi: respostas que esperaram 30 segundos | 6 de 553 | 0 de 668 |
+| Execuções inteiras do Pi que foram até o fim, sem parada | 12 de 12 | 12 de 12 |
+
+- Pela regra escrita antes, tirar o resumo não piora as paradas além da margem de 10 pontos, na soma dos dois modelos. No `S5-br-sp` sozinho a medida não fechou.
+- As três condições escritas antes valeram, e a recomendação saiu: quem usa o Pi com a Maritaca pela Responses, no esforço `high`, pode tirar o pedido de resumo. O que se perde é o texto que o Pi mostra como pensamento do modelo. A linha da configuração e as ressalvas estão no resultado.
+- Sem o resumo, cada resposta chega cerca de meio segundo antes.
+
+Resultados: [primeira medida](resultados/volta-5/espera-resumo-resultado.md), [segunda medida](resultados/volta-5/espera-resumo-2-resultado.md) e [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md).
 
 ### O que foi descartado
 
@@ -135,7 +184,9 @@ Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três 
 - Campos de amostragem. A API só aceita `presence_penalty` no valor fixo de cada modelo (2 no `S5` e no `S5-br-sp`, 1.5 no `S5-nano`) e `top_p` em 0.95. Um cliente que manda os padrões da OpenAI, `presence_penalty: 0` ou `top_p: 1`, recebe 400. A documentação dá padrão 0 e intervalo de -2 a 2 para a penalidade. [Resultado](resultados/volta-1/amostragem-resultado.md).
 - Chamada malformada. Com `tool_choice: "required"`, 2 de 200 respostas trouxeram o texto `<tool_call>` no conteúdo, e uma delas trouxe uma chamada com os argumentos `{"arguments": null}` antes da chamada certa.
 - Limite de taxa. O erro 429 vem num terceiro formato (`detail` como texto), sem o cabeçalho `Retry-After`, e os tokens servidos do cache contam no limite por minuto. [Resultado dos três lotes](resultados/volta-1/lotes-seguintes-resultado.md).
-- Resumo do raciocínio. Pela Responses, quando o pedido leva `reasoning.summary`, o resumo é mais longo que o raciocínio que resume e inventa conteúdo: 50 respostas com os mesmos 9 tokens de raciocínio vieram com 46 resumos diferentes, três deles em francês, descrevendo um arquivo não encontrado que não existe na conversa. O Pi mostra esse resumo como o pensamento do modelo. Em 9 de 400 respostas o resumo não veio, e a resposta inteira esperou 30 segundos por ele. [Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
+- Resumo do raciocínio. Pela Responses, quando o pedido leva `reasoning.summary`, o resumo é mais longo que o raciocínio que resume e inventa conteúdo: 50 respostas com os mesmos 9 tokens de raciocínio vieram com 46 resumos diferentes, três deles em francês, que descrevem um arquivo não encontrado, com uma lista de arquivos que não existe na conversa. O Pi mostra esse resumo como o pensamento do modelo. A espera de 30 segundos ligada a ele tem seção própria, acima. [Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
+- Fluxo mudo durante o raciocínio. Pela Responses, o primeiro evento do fluxo só sai depois do raciocínio. Três respostas com 8 a 12 mil tokens de raciocínio ficaram de 26 a 37 segundos sem mandar nada, nem comentário de `ping`. [Resultado da primeira medida da espera](resultados/volta-5/espera-resumo-resultado.md).
+- Chamadas em lote. Em tarefas com a especificação inteira à vista, uma lista de operações e a mesma mudança em 25 arquivos, o modelo juntou até 25 chamadas de ferramenta numa resposta e fez a tarefa em 7 a 19 respostas. Nenhuma das duas serviu para medir paradas numa trajetória longa. [Resultado da qualificação](resultados/volta-5/qualificacao-resultado.md).
 - Compatibilidade com clientes feitos para a API da OpenAI e com o Pi. A configuração do Pi que funciona, o campo `store` recusado na Chat Completions, os três formatos de erro, os cabeçalhos que não vêm, 20 pontos da documentação a acertar (14 deles conferidos no serviço) e o estado de 18 pontos de atenção da integração. Em 11.359 respostas gravadas não apareceu nenhum dos defeitos de transporte que a leitura do código do Pi apontava como risco. [Resultado](resultados/volta-1/compatibilidade-resultado.md).
 
 ## Reproduza em um comando
@@ -178,19 +229,22 @@ A camada do `S5-nano` local ainda não rodou.
 | [resultados/volta-1/](resultados/volta-1/) | Um pré-registro e um resultado por experimento: piloto, três lotes, primeira reamostragem, contexto grande, histórico semeado (cinco rodadas e uma correção), execuções inteiras com o prefixo semeado e campos de amostragem. E o resultado de compatibilidade da API e da integração com o Pi |
 | [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
 | [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |
-| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise. Não tem dependências além do Node |
+| [resultados/volta-4/](resultados/volta-4/) | Pré-registro e resultado das execuções inteiras pela Responses API, com as paradas plantadas no caminho do pedido |
+| [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, as duas medidas da espera de 30 segundos e a medida do Pi sem o resumo do raciocínio |
+| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise (paradas, espera no fluxo, exposição e estatística). Não tem dependências além do Node |
 
 ## O que falta
 
-- Medir execuções inteiras do Pi pela Responses API, com o raciocínio devolvido. O reenvio mostrou proteção numa resposta. Falta ver quantas paradas chegam ao usuário ao longo da tarefa.
+- Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
-- Repetir as medidas em tarefas com marcos naturais, mais parecidas com trabalho de verdade.
+- Medir paradas espontâneas, sem nada plantado, numa tarefa em que a informação chega aos poucos. As duas tarefas com marcos que o kit tinha não serviram. O kit ganhou duas tarefas para isso, ainda não medidas contra a API: uma fila de registros entregue por uma ferramenta, um por vez ([T9](kit/tarefas/LEIA-ME-t9.md)), e uma biblioteca de código em fases ([T2](kit/tarefas/LEIA-ME-t2.md)).
 
 ## Limites
 
 - As tarefas da bancada são sintéticas e mecânicas. O efeito do histórico foi medido em dois pontos de duas conversas e confirmado em execuções inteiras de uma tarefa.
 - As paradas plantadas no histórico foram escritas para o experimento. Nas execuções inteiras, as paradas seguintes são do próprio modelo.
+- Na bancada o modelo não tem terminal. O Pi roda com seis ferramentas: `read`, `write`, `edit`, `ls`, `grep` e `find`. No uso real o agente costuma ter um terminal, e parte do trabalho passa por ele.
 - Nos lotes da bancada, o nome da célula aparece no caminho da pasta de trabalho, que o Pi põe no prompt de sistema. Os reenvios não têm essa diferença: os corpos comparados só mudam no que foi plantado.
 - A amostra de uso real que deu origem ao trabalho é pequena, de um dia num só ambiente.
 - No `S5` e no `S5-br-sp`, quem olha de fora vê o mesmo fluxo quando o modelo encerra o turno e quando o serviço encerra a resposta. Só a Maritaca confirma qual dos dois aconteceu, pelos registros do servidor.

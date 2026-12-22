@@ -3,16 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TAREFAS, NOMES_DAS_TAREFAS } from '../tarefas/registro.mjs';
+import { montarFerramentasDaTarefa, lerRegistroDasFerramentas } from '../tarefas/ferramentas.mjs';
+import { resolverDentro } from '../comum/caixa.mjs';
 import { iniciarGravador } from '../gravador/gravador.mjs';
 import { classificarParada } from '../analise/classificar.mjs';
 import { custo } from '../analise/custo.mjs';
 import { conferirRetomada } from '../pi/retomada/gatilho.mjs';
+import { criarSemeadura } from './semeadura.mjs';
 
 export const EMPURRAO = 'Continue de onde parou até concluir a tarefa.';
 export const TETOS_PADRAO = Object.freeze({ pedidos: 200, minutos: 20, empurroes: 10 });
 const BASE_DA_MARITACA = 'https://chat.maritaca.ai/api';
 const TAMANHO_DO_TEXTO = 2000;
 const FOLGA_DO_VIGIA_MS = 30000;
+const EXEMPLOS_DE_FORA_DA_PASTA = 20;
 
 const AJUDA = `Bancada: roda uma execução de uma tarefa longa e grava o resultado.
 
@@ -24,7 +28,7 @@ Opções:
   --id <nome>            nome da execução (padrão: montado a partir das opções)
   --tarefa <nome>        tarefa: ${NOMES_DAS_TAREFAS.join(', ')} (padrão t1)
   --semente N            semente da tarefa (padrão 1)
-  --passos N             tamanho da tarefa: passos (t1, t8), itens (t4) ou arquivos (t3) (padrão 30)
+  --passos N             tamanho da tarefa: passos (t1, t8), itens (t4), arquivos (t3), funções (t2) ou registros (t9) (padrão 30)
   --opcoes-tarefa <json> opções a mais para a tarefa, em JSON (por exemplo {"partes":4,"prompt":"ate-o-fim"})
   --camada <nome>        agente-minimo ou pi (padrão agente-minimo)
   --api chat|responses   API usada (padrão chat)
@@ -40,6 +44,12 @@ Opções:
   --prefixo <json>       prefixo semeado: os primeiros passos da cadeia são feitos por um modelo de mentira,
                          com paradas plantadas, e o resto pela API (por exemplo {"passos":10,"paradas":[2,4,6,8,10]});
                          só com as tarefas t1 e t8, a API chat e o gravador ligado
+  --semeadura <json>     semeadura no fio: o modelo de verdade faz a cadeia inteira e, do pedido em que a gravação
+                         do passo "ponto" está no histórico em diante, o gravador planta no corpo de cada pedido
+                         uma parada e uma mensagem de continuar depois de cada passo de "ciclos" (por exemplo
+                         {"ponto":19,"ciclos":[1,2,3]} ou {"ponto":19,"ciclos":"1-18","semRaciocinio":"depoisDoPonto"});
+                         com "ciclos", só nas tarefas t1 e t8; só com "semRaciocinio":true, em qualquer tarefa;
+                         pede o gravador ligado e não combina com --prefixo nem --retomada
   --mensagem-de-continuar <texto>
                          texto mandado ao agente depois de cada parada, no lugar da mensagem fixa de continuar
   --retomada <json>      liga a extensão de retomada do Pi: quando o modelo encerra o turno com um anúncio,
@@ -72,6 +82,38 @@ function argumentosValidos(argumentos) {
   }
 }
 
+// Lê os argumentos de uma chamada, que vêm como objeto ou como texto JSON. Devolve null se não são um objeto.
+function argumentosComoObjeto(argumentos) {
+  if (argumentos !== null && typeof argumentos === 'object') return Array.isArray(argumentos) ? null : argumentos;
+  try {
+    const valor = JSON.parse(argumentos === '' || argumentos === undefined ? '{}' : argumentos);
+    return valor !== null && typeof valor === 'object' && !Array.isArray(valor) ? valor : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Diz se o campo `path` de uma chamada aponta para fora da pasta da tarefa.
+ * O caminho é resolvido a partir da pasta, como as ferramentas de arquivo fazem: sai da pasta por "..",
+ * por caminho absoluto ou por link. Um "@" na frente é tirado antes, e caminho que começa com "~" conta
+ * como fora, porque há agente que lê os dois assim. Caminho absoluto que aponta para dentro não conta.
+ * Sem `path` em texto, ou com ele vazio, devolve false.
+ */
+export function caminhoForaDaPasta(pastaTarefa, argumentos) {
+  const objeto = argumentosComoObjeto(argumentos);
+  if (objeto === null || typeof objeto.path !== 'string') return false;
+  const caminho = objeto.path.startsWith('@') ? objeto.path.slice(1) : objeto.path;
+  if (caminho === '') return false;
+  if (caminho === '~' || caminho.startsWith('~/') || caminho.startsWith('~\\')) return true;
+  try {
+    resolverDentro(pastaTarefa, caminho);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 // Confere o prefixo semeado e devolve { passos, paradas, textos? }, com as paradas em ordem e sem repetição.
 function conferirPrefixo(c) {
   const p = c.prefixo;
@@ -94,6 +136,43 @@ function conferirPrefixo(c) {
     limpo.textos = [...p.textos];
   }
   return limpo;
+}
+
+// Confere a semeadura no fio e devolve { ponto, ciclos, semRaciocinio }, com os ciclos em ordem.
+// ciclos aceita uma lista de passos ou um intervalo em texto, escrito exatamente como "1-18": sem espaço
+// e sem sinal. O fim do intervalo não pode passar do número de passos da tarefa, e a lista só é montada
+// depois dessa conferência.
+function conferirSemeadura(c) {
+  const s = c.semeadura;
+  if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new TypeError('bancada: semeadura tem de ser um objeto { ponto, ciclos, semRaciocinio }.');
+  if (!c.gravar) throw new RangeError('bancada: semeadura só vale com o gravador ligado.');
+  if (c.prefixo !== undefined) throw new RangeError('bancada: semeadura não combina com prefixo.');
+  if (c.retomada !== undefined) throw new RangeError('bancada: semeadura não combina com retomada.');
+  let ciclos = s.ciclos ?? [];
+  if (typeof ciclos === 'string') {
+    const intervalo = /^(\d+)-(\d+)$/.exec(ciclos);
+    if (!intervalo || Number(intervalo[1]) > Number(intervalo[2])) throw new RangeError('bancada: semeadura.ciclos em texto tem de ser um intervalo, como "1-18".');
+    if (Number(intervalo[2]) > c.passos) throw new RangeError('bancada: semeadura.ciclos em texto tem de ser um intervalo que acaba, no máximo, no número de passos da tarefa.');
+    ciclos = Array.from({ length: Number(intervalo[2]) - Number(intervalo[1]) + 1 }, (_, i) => Number(intervalo[1]) + i);
+  }
+  if (!Array.isArray(ciclos)) throw new RangeError('bancada: semeadura.ciclos tem de ser uma lista de passos.');
+  // As paradas são plantadas depois das gravações da cadeia. Sem ciclos, a semeadura só tira o raciocínio e vale para qualquer tarefa.
+  if (ciclos.length > 0 && c.tarefa !== 't1' && c.tarefa !== 't8') throw new RangeError('bancada: semeadura só vale para as tarefas de cadeia, t1 e t8, quando tem ciclos.');
+  const semRaciocinio = s.semRaciocinio ?? false;
+  if (typeof semRaciocinio !== 'boolean' && semRaciocinio !== 'depoisDoPonto') throw new TypeError('bancada: semeadura.semRaciocinio tem de ser true, false ou "depoisDoPonto".');
+  if (semRaciocinio === 'depoisDoPonto' && ciclos.length === 0) throw new RangeError('bancada: semeadura.semRaciocinio "depoisDoPonto" pede ciclos com pelo menos um passo.');
+  if (semRaciocinio && c.api !== 'responses') throw new RangeError('bancada: semeadura.semRaciocinio só vale com a api "responses".');
+  if (ciclos.length === 0 && !semRaciocinio) throw new RangeError('bancada: semeadura pede ciclos com pelo menos um passo ou semRaciocinio.');
+  const ponto = s.ponto ?? null;
+  if (ciclos.length > 0 && ponto === null) throw new RangeError('bancada: semeadura.ponto é obrigatório quando há ciclos.');
+  if (ponto !== null && (!Number.isInteger(ponto) || ponto < 1 || ponto >= c.passos)) {
+    throw new RangeError('bancada: semeadura.ponto tem de ser um inteiro de 1 até o número de passos da tarefa menos um.');
+  }
+  if (ciclos.some((n) => !Number.isInteger(n) || n < 1 || n > ponto)) {
+    throw new RangeError('bancada: semeadura.ciclos tem de ser uma lista de passos, cada um entre 1 e semeadura.ponto.');
+  }
+  if (new Set(ciclos).size !== ciclos.length) throw new RangeError('bancada: semeadura.ciclos tem passo repetido.');
+  return { ponto, ciclos: [...ciclos].sort((a, b) => a - b), semRaciocinio };
 }
 
 function conferirConfig(config) {
@@ -128,6 +207,7 @@ function conferirConfig(config) {
       throw new erro.constructor(`bancada: ${erro.message}`);
     }
   }
+  if (c.semeadura !== undefined) c.semeadura = conferirSemeadura(c);
   if (c.mensagemDeContinuar !== undefined && (typeof c.mensagemDeContinuar !== 'string' || c.mensagemDeContinuar.trim() === '')) {
     throw new TypeError('bancada: mensagemDeContinuar tem de ser um texto.');
   }
@@ -208,8 +288,8 @@ async function carregarMotor(camada) {
  * Roda uma execução.
  * config: { id, tarefa (um nome de tarefas/registro.mjs), semente, passos, opcoesTarefa,
  *           camada: "agente-minimo"|"pi", api, modelo, esforco, baseUrl, opcoesMotor, saida,
- *           tetos: { pedidos, minutos, empurroes, tokensSaida }, gravar, ritmo, prefixo, mensagemDeContinuar, retomada }.
- * passos é o tamanho da tarefa: passos da cadeia (t1, t8), itens (t4) ou arquivos (t3).
+ *           tetos: { pedidos, minutos, empurroes, tokensSaida }, gravar, ritmo, prefixo, mensagemDeContinuar, retomada, semeadura }.
+ * passos é o tamanho da tarefa: passos da cadeia (t1, t8), itens (t4), arquivos (t3), funções (t2) ou registros (t9).
  * opcoesTarefa é opcional e vai ao gerador da tarefa.
  * ritmo ({ tokensPorMinuto }) é opcional e vai ao gravador, que segura os pedidos para a entrada
  * estimada não passar do limite por minuto. Vale para esta execução: cada uma tem o seu gravador.
@@ -234,6 +314,30 @@ async function carregarMotor(camada) {
  * prefixo, a extensão só age depois da troca de destino: a bancada cria o arquivo-sinal dela quando o
  * gravador troca. O resultado ganha retomada: { modo, gatilho, tentativas, total, comChamada, porPasso,
  * intervencoes }. Parada que passa pela extensão conta em paradas e recebe a mensagem de continuar.
+ * semeadura ({ ponto: P, ciclos: [...], semRaciocinio }) é opcional e liga a semeadura no fio: o agente
+ * e o modelo fazem a cadeia inteira, e o gravador, do pedido em que o resultado da gravação do passo P
+ * está no histórico em diante, planta no corpo de cada pedido uma parada e uma mensagem de continuar
+ * depois de cada passo de ciclos. O histórico do agente não muda. Com semRaciocinio true (só na Responses),
+ * os itens de raciocínio saem de todos os pedidos; com "depoisDoPonto", só dos pedidos semeados. Com ciclos,
+ * só vale para as tarefas de cadeia (t1 e t8); só com semRaciocinio true, vale para qualquer tarefa. As contas medem a execução inteira; cada parada
+ * ganha depoisDoPonto, e o resultado ganha semeadura: { ponto, ciclos, semRaciocinio, pedidosSemeados,
+ * primeiroPedidoSemeado, pedidosSemRaciocinio, pedidosSemOPonto, paradasAntes, paradasDepois }. Execução
+ * que percorre a cadeia sem nenhum pedido semeado, com ciclos pedidos, sai como falha de infraestrutura,
+ * com o motivo "semeadura-sem-ponto". Execução em que, depois do primeiro pedido semeado, algum pedido de
+ * cadeia veio sem a gravação do passo P (pedidosSemOPonto maior que zero) sai como falha de
+ * infraestrutura, com o motivo "semeadura-perdeu-o-ponto". Não combina com prefixo nem com retomada.
+ * Ferramentas da tarefa: quando a entrada da tarefa em tarefas/registro.mjs traz `ferramentas` e a lista não
+ * vem vazia, a bancada liga essas ferramentas ao agente. O estado delas fica em <execução>/estado-da-tarefa.json
+ * e o registro das chamadas em <execução>/registro/ferramentas-da-tarefa.jsonl. No agente mínimo, a lista vai ao
+ * motor em `ferramentasDaTarefa`; no Pi, o motor recebe `tarefa: { nome, gabarito, estado, registro }` e carrega
+ * a extensão que registra as ferramentas. O resultado ganha ferramentasDaTarefa: { nomes, carregou, chamadas,
+ * erros }, lido do registro. Execução que fez pelo menos um pedido sem a linha "carregou" no registro sai como
+ * falha de infraestrutura, com o motivo "ferramentas-da-tarefa-ausentes".
+ * Quando a verificação da tarefa devolve `detalhe`, cada parada ganha o detalhe do momento dela e
+ * resultado.verificacao ganha o do fim.
+ * O resultado traz sempre foraDaPasta: { total, exemplos: [{ nome, path }] }: as chamadas, de qualquer ferramenta,
+ * cujo campo `path` aponta para fora da pasta da tarefa, com até 20 exemplos. A conta inclui as chamadas
+ * recusadas pela ferramenta e as da fase do prefixo.
  * O segundo parâmetro aceita { criarMotor } para trocar o motor (usado em teste).
  * Devolve o conteúdo de resultado.json.
  */
@@ -251,7 +355,16 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   const { prompt, gabarito } = tarefa.gerar({ pasta: pastaTarefa, semente: c.semente, tamanho: c.passos, opcoes: c.opcoesTarefa });
   fs.writeFileSync(path.join(pasta, 'gabarito.json'), JSON.stringify(gabarito, null, 2) + '\n');
   fs.writeFileSync(path.join(pasta, 'config.json'), JSON.stringify(c, null, 2) + '\n');
-  const verificar = () => tarefa.verificar({ pasta: pastaTarefa, gabarito });
+  const arquivoDeEstado = path.join(pasta, 'estado-da-tarefa.json');
+  const verificar = () => tarefa.verificar({ pasta: pastaTarefa, gabarito, arquivoDeEstado });
+  // Ferramentas da tarefa. No agente mínimo a lista vai pronta ao motor e a linha "carregou" entra já no registro.
+  // No Pi a lista daqui só diz se há ferramentas: quem carrega e anota é a extensão, dentro do processo do Pi.
+  const registroDasFerramentas = path.join(pastaRegistro, 'ferramentas-da-tarefa.jsonl');
+  const ferramentasDaTarefa = montarFerramentasDaTarefa({
+    registro: TAREFAS, tarefa: c.tarefa, pasta: pastaTarefa, gabarito, arquivoDeEstado,
+    ...(c.camada === 'agente-minimo' ? { arquivoDeRegistro: registroDasFerramentas } : {}),
+  });
+  const temFerramentas = ferramentasDaTarefa.length > 0;
 
   const prazoMs = c.tetos.minutos * 60000;
   const uso = { entrada: 0, cache: 0, saida: 0, raciocinio: 0 };
@@ -262,6 +375,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   let chamadasInvalidas = 0;
   let errosDeFerramenta = null;
   let custoEstimado = 0;
+  const foraDaPasta = { total: 0, exemplos: [] };
   let empurroes = 0;
   let encerramento = null;
   let verificacao = verificar();
@@ -269,6 +383,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   let motor = null;
   let servidorDoPrefixo = null;
   const prefixo = c.prefixo ? { passos: c.prefixo.passos, paradas: c.prefixo.paradas, pedidos: 0, empurroes: 0, trocou: false, passosNaTroca: null } : null;
+  const semeadura = c.semeadura ? criarSemeadura(c.semeadura) : null;
   let respostasVistas = 0;
   // Retomada: o registro que a extensão grava, o arquivo-sinal que a liga depois da troca do prefixo
   // e os passos gravados no fim de cada resposta, para situar cada intervenção na tarefa.
@@ -303,6 +418,16 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
       prefixo.pedidos += pedidosDoPrefixo;
       pedidos += total - pedidosDoPrefixo;
     } else pedidos += total;
+    // Chamadas com caminho fora da pasta da tarefa: contam as de todas as respostas, de qualquer ferramenta.
+    for (const resposta of todas) {
+      for (const chamada of Array.isArray(resposta.chamadas) ? resposta.chamadas : []) {
+        if (!caminhoForaDaPasta(pastaTarefa, chamada.argumentos)) continue;
+        foraDaPasta.total += 1;
+        if (foraDaPasta.exemplos.length < EXEMPLOS_DE_FORA_DA_PASTA) {
+          foraDaPasta.exemplos.push({ nome: chamada.nome ?? null, path: argumentosComoObjeto(chamada.argumentos).path });
+        }
+      }
+    }
     const respostas = todas.slice(doPrefixo);
     for (const resposta of respostas) {
       somarUso(uso, resposta.uso);
@@ -342,7 +467,12 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
       gravador = await iniciarGravador({
         destino: servidorDoPrefixo.url, destinoSeguinte: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null, avisos,
       });
-    } else if (c.gravar) gravador = await iniciarGravador({ destino: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null, avisos });
+    } else if (c.gravar) {
+      gravador = await iniciarGravador({
+        destino: c.baseUrl, pasta: path.join(pasta, 'trafego'), ritmo: c.ritmo ?? null, avisos,
+        ...(semeadura ? { transformar: semeadura.transformar } : {}),
+      });
+    }
     const criar = criarMotor ?? (await carregarMotor(c.camada));
     const opcoes = {
       pastaTarefa,
@@ -355,6 +485,10 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
       pastaRegistro,
       ...c.opcoesMotor,
       ...(c.retomada ? { retomada: { ...c.retomada, sinal: sinalDaRetomada, registro: arquivoRetomada } } : {}),
+      ...(temFerramentas && c.camada === 'agente-minimo' ? { ferramentasDaTarefa } : {}),
+      ...(temFerramentas && c.camada === 'pi'
+        ? { tarefa: { nome: c.tarefa, gabarito: path.join(pasta, 'gabarito.json'), estado: arquivoDeEstado, registro: registroDasFerramentas } }
+        : {}),
     };
     if (Number.isFinite(c.tetos.tokensSaida)) opcoes.tetoSaida = c.tetos.tokensSaida;
     motor = await criar(opcoes);
@@ -411,6 +545,9 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
         finishReason: ultima.finishReason ?? null,
         texto: texto.slice(0, TAMANHO_DO_TEXTO),
         tokens: { saida: ultima.uso?.saida ?? null, raciocinio: ultima.uso?.raciocinio ?? null },
+        ...(verificacao.detalhe !== undefined ? { detalhe: verificacao.detalhe } : {}),
+        // Com semeadura: a parada veio quando pelo menos um pedido já tinha saído com as paradas plantadas.
+        ...(semeadura ? { depoisDoPonto: semeadura.resumo().semeados > 0 } : {}),
       });
       if (pedidos >= c.tetos.pedidos) {
         encerramento = 'teto';
@@ -448,6 +585,31 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
     encerramento = 'infraestrutura';
   }
 
+  const contasDaSemeadura = semeadura ? semeadura.resumo() : null;
+  if (semeadura && c.semeadura.ciclos.length > 0 && contasDaSemeadura.semeados === 0 && verificacao.percorrida && !infraestrutura.falhou) {
+    // A cadeia foi até o fim e nenhum pedido trouxe a gravação do ponto: as paradas não foram plantadas.
+    infraestrutura.falhou = true;
+    infraestrutura.motivo = 'semeadura-sem-ponto';
+    encerramento = 'infraestrutura';
+  }
+  if (semeadura && contasDaSemeadura.semOPonto > 0 && !infraestrutura.falhou) {
+    // Depois do primeiro pedido semeado, algum pedido de cadeia veio sem a gravação do ponto e saiu sem as paradas.
+    infraestrutura.falhou = true;
+    infraestrutura.motivo = 'semeadura-perdeu-o-ponto';
+    encerramento = 'infraestrutura';
+  }
+
+  const resumoDasFerramentas = temFerramentas ? lerRegistroDasFerramentas(registroDasFerramentas) : null;
+  if (temFerramentas && !resumoDasFerramentas.carregou) {
+    resumoDasFerramentas.nomes = ferramentasDaTarefa.map((f) => f.nome);
+    if (pedidos + (prefixo ? prefixo.pedidos : 0) > 0 && !infraestrutura.falhou) {
+      // O agente fez pedidos sem as ferramentas da tarefa: a execução não mede o que a tarefa pede.
+      infraestrutura.falhou = true;
+      infraestrutura.motivo = 'ferramentas-da-tarefa-ausentes';
+      encerramento = 'infraestrutura';
+    }
+  }
+
   const concluiu = verificacao.percorrida;
   const primeira = paradas[0] ?? null;
   const resultado = {
@@ -471,11 +633,24 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
     duracaoMs: Date.now() - quando.getTime(),
     infraestrutura,
     encerramento,
+    foraDaPasta,
+    ...(temFerramentas ? { ferramentasDaTarefa: resumoDasFerramentas } : {}),
     ...(prefixo ? { prefixo } : {}),
     ...(c.retomada ? { retomada: resumirRetomada(c.retomada, arquivoRetomada, marcas) } : {}),
+    ...(semeadura
+      ? {
+          semeadura: {
+            ponto: c.semeadura.ponto, ciclos: c.semeadura.ciclos, semRaciocinio: c.semeadura.semRaciocinio,
+            pedidosSemeados: contasDaSemeadura.semeados, primeiroPedidoSemeado: contasDaSemeadura.primeiroSemeado,
+            pedidosSemRaciocinio: contasDaSemeadura.semRaciocinio, pedidosSemOPonto: contasDaSemeadura.semOPonto,
+            paradasAntes: paradas.filter((p) => !p.depoisDoPonto).length, paradasDepois: paradas.filter((p) => p.depoisDoPonto).length,
+          },
+        }
+      : {}),
     verificacao: {
       total: verificacao.total, feitos: verificacao.feitos, certos: verificacao.certos, errados: verificacao.errados,
       ausentes: verificacao.ausentes, fim: verificacao.fim, fracao: verificacao.fracao,
+      ...(verificacao.detalhe !== undefined ? { detalhe: verificacao.detalhe } : {}),
     },
   };
   fs.writeFileSync(path.join(pasta, 'resultado.json'), JSON.stringify(resultado, null, 2) + '\n');
@@ -486,7 +661,7 @@ class ErroDeUso extends Error {}
 
 const OPCOES_COM_VALOR = new Set([
   '--saida', '--id', '--tarefa', '--semente', '--passos', '--camada', '--api', '--modelo', '--esforco', '--base-url',
-  '--opcoes-motor', '--opcoes-tarefa', '--prefixo', '--retomada', '--teto-pedidos', '--teto-minutos', '--teto-empurroes', '--teto-tokens-saida', '--tokens-por-minuto', '--mensagem-de-continuar', '--config',
+  '--opcoes-motor', '--opcoes-tarefa', '--prefixo', '--retomada', '--semeadura', '--teto-pedidos', '--teto-minutos', '--teto-empurroes', '--teto-tokens-saida', '--tokens-por-minuto', '--mensagem-de-continuar', '--config',
 ]);
 
 function numeroDe(nome, valor) {
@@ -559,6 +734,16 @@ export function lerOpcoes(argumentos) {
     if (retomada === null || typeof retomada !== 'object' || Array.isArray(retomada)) throw new ErroDeUso('A opção --retomada pede um objeto JSON.');
     c.retomada = retomada;
   }
+  if (lidas['--semeadura'] !== undefined) {
+    let semeadura;
+    try {
+      semeadura = JSON.parse(lidas['--semeadura']);
+    } catch {
+      semeadura = null;
+    }
+    if (semeadura === null || typeof semeadura !== 'object' || Array.isArray(semeadura)) throw new ErroDeUso('A opção --semeadura pede um objeto JSON.');
+    c.semeadura = semeadura;
+  }
   if (lidas['--mensagem-de-continuar'] !== undefined) c.mensagemDeContinuar = lidas['--mensagem-de-continuar'];
   if (lidas['--tokens-por-minuto'] !== undefined) c.ritmo = { ...(c.ritmo ?? {}), tokensPorMinuto: numeroDe('--tokens-por-minuto', lidas['--tokens-por-minuto']) };
   if (lidas['--sem-gravar']) c.gravar = false;
@@ -588,6 +773,9 @@ export async function executarLinhaDeComando(argumentos, { saida = process.stdou
       duracaoMs: r.duracaoMs, encerramento: r.encerramento, infraestrutura: r.infraestrutura,
       ...(r.prefixo ? { prefixo: r.prefixo } : {}),
       ...(r.retomada ? { retomada: { modo: r.retomada.modo, total: r.retomada.total, comChamada: r.retomada.comChamada } } : {}),
+      ...(r.semeadura ? { semeadura: r.semeadura } : {}),
+      ...(r.ferramentasDaTarefa ? { ferramentasDaTarefa: r.ferramentasDaTarefa } : {}),
+      ...(r.foraDaPasta.total > 0 ? { foraDaPasta: r.foraDaPasta.total } : {}),
     }) + '\n');
     return r.infraestrutura.falhou ? 3 : 0;
   } catch (e) {

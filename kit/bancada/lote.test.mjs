@@ -172,6 +172,45 @@ test('prefixo na base ou na célula do manifesto chega à execução', async (t)
   assert.equal(servidor.pedidos.length, 10);
 });
 
+test('semeadura na base ou na célula do manifesto chega à execução', async (t) => {
+  const manifesto = {
+    ...MANIFESTO,
+    id: 'lote-com-semeadura',
+    base: { ...MANIFESTO.base, passos: 4, api: 'chat', semeadura: { ponto: 2, ciclos: [1, 2] } },
+    celulas: [{ nome: 'da-base' }, { nome: 'da-celula', semeadura: { ponto: 3, ciclos: '1-3' } }, { nome: 'na-responses', api: 'responses', semeadura: { ponto: 2, ciclos: [2], semRaciocinio: true } }],
+    sementes: [1],
+    blocos: 1,
+  };
+  // No plano, a célula sem semeadura fica com a da base, e a da célula substitui inteira a da base.
+  const esperadas = {
+    'da-base': { ponto: 2, ciclos: [1, 2] },
+    'da-celula': { ponto: 3, ciclos: '1-3' },
+    'na-responses': { ponto: 2, ciclos: [2], semRaciocinio: true },
+  };
+  const plano = planejarLote(manifesto);
+  assert.deepEqual(Object.fromEntries(plano.map((p) => [p.celula, p.config.semeadura])), esperadas);
+  const { rodar, estado } = rodarDeMentira();
+  const vistas = {};
+  await rodarLote(manifesto, { saida: pastaDeTeste(t), rodar: (config) => { vistas[config.celula] = config.semeadura; return rodar(config); } });
+  assert.equal(estado.chamadas.length, 3);
+  assert.deepEqual(vistas, esperadas);
+
+  // De verdade, contra o servidor falso: cada execução semeia os pedidos dela a partir do ponto.
+  const saida = pastaDeTeste(t);
+  const servidor = await iniciarServidorFalso({ roteiro: { modelo: 'cadeia', raciocinio: 'cifrado' } });
+  t.after(() => servidor.fechar());
+  const r = await rodarLote(manifesto, { saida, baseUrl: servidor.url });
+  assert.equal(r.estado, 'completo');
+  assert.ok(r.execucoes.every((e) => e.estado === 'feita' && e.concluiuSemEmpurrao === true && e.empurroes === 0));
+  const pasta = path.join(saida, 'lote-com-semeadura');
+  // Cada execução faz 11 pedidos; a gravação do passo k é a resposta do pedido 2k + 1.
+  const contas = (id) => lerJSON(pasta, id, 'resultado.json').semeadura;
+  assert.deepEqual(contas('da-base-s1'), { ponto: 2, ciclos: [1, 2], semRaciocinio: false, pedidosSemeados: 6, primeiroPedidoSemeado: 6, pedidosSemRaciocinio: 0, pedidosSemOPonto: 0, paradasAntes: 0, paradasDepois: 0 });
+  assert.deepEqual(contas('da-celula-s1'), { ponto: 3, ciclos: [1, 2, 3], semRaciocinio: false, pedidosSemeados: 4, primeiroPedidoSemeado: 8, pedidosSemRaciocinio: 0, pedidosSemOPonto: 0, paradasAntes: 0, paradasDepois: 0 });
+  assert.deepEqual(contas('na-responses-s1'), { ponto: 2, ciclos: [2], semRaciocinio: true, pedidosSemeados: 6, primeiroPedidoSemeado: 6, pedidosSemRaciocinio: 10, pedidosSemOPonto: 0, paradasAntes: 0, paradasDepois: 0 });
+  assert.equal(servidor.pedidos.length, 33);
+});
+
 test('orçamento: o lote para antes da execução cuja reserva não cabe, diz por quê e retoma com teto maior', async (t) => {
   const saida = pastaDeTeste(t);
   const falso = rodarDeMentira({ custo: 0.4 });

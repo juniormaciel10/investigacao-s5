@@ -341,6 +341,24 @@ test('Responses e Chat saem pelo caminho gravado no arquivo', async (t) => {
   assert.deepEqual(JSON.parse(r.linhas[1].argumentos), { path: 'INICIO.txt' });
 });
 
+test('a API de um ponto sai da regra da rota: consulta e barra no fim valem, e caminho que só contém a palavra é da Chat', async (t) => {
+  const raiz = pastaDeTeste(t);
+  const servidor = await servidorCom(t);
+  const comConsulta = gravarTrafego(raiz, 'consulta.json', corpoResponses(), '/v1/responses?origem=teste');
+  const comBarra = gravarTrafego(raiz, 'barra.json', corpoResponses(), '/v1/responses/');
+  const soAPalavra = gravarTrafego(raiz, 'palavra.json', corpoChat(), '/responses-de-teste/chat/completions');
+  const r = await reenviar({
+    id: 'rotas', saida: path.join(raiz, 'rodada'), n: 1, pausaMs: 0, baseUrl: servidor.url, gravar: false,
+    pontos: [{ nome: 'consulta', trafego: comConsulta }, { nome: 'barra', trafego: comBarra }, { nome: 'palavra', trafego: soAPalavra }],
+  });
+  // Os dois primeiros saem pela rota da Responses e o terceiro pela da Chat Completions.
+  assert.deepEqual(servidor.pedidos.map((p) => p.caminho.split('/').slice(-2).join('/')), ['v1/responses', 'v1/responses', 'chat/completions']);
+  assert.deepEqual(servidor.pedidos[0].corpo, corpoResponses());
+  assert.deepEqual(servidor.pedidos[2].corpo, corpoChat());
+  assert.deepEqual(r.linhas.map((l) => l.erro), [null, null, null]);
+  assert.match(r.linhas[0].idResposta, /^resp_falso_/);
+});
+
 test('respostasDistintas conta pelo texto inteiro guardado, e não pelo começo', async (t) => {
   const raiz = pastaDeTeste(t);
   const comum = 'Passo lido. Vou ler os arquivos restantes da cadeia, um de cada vez, na ordem em que aparecem, começando por este: ';

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolverDentro } from '../comum/caixa.mjs';
+import { conferirFerramentas } from '../tarefas/ferramentas.mjs';
 
 const MAX_LINHAS = 2000;
 const MAX_BYTES = 50 * 1024;
@@ -144,12 +145,18 @@ function listar(pasta, argumentos) {
  * Cria o executor das ferramentas.
  * pastaTarefa: pasta a que todo caminho fica preso.
  * rodarTestes: função opcional da tarefa, async () => texto; liga a ferramenta rodar_testes.
+ * ferramentasDaTarefa: lista opcional de ferramentas próprias da tarefa, { nome, descricao, parametros, executar },
+ * no contrato de tarefas/ferramentas.mjs. O nome não pode repetir o de uma ferramenta que o executor já atende.
+ * Os argumentos passam pela mesma leitura das outras; executar recebe o objeto e devolve o texto do resultado,
+ * e o Error que ela lança volta como "Erro: <mensagem>".
  * Devolve async executar(nome, argumentosEmTexto) -> { texto, erro, invalida }.
  * Todo erro volta como texto, para o modelo ler. invalida marca argumentos que não são
  * um objeto JSON. Ferramenta sem implementação aqui devolve um aviso fixo, com erro.
  */
-export function criarExecutor({ pastaTarefa, rodarTestes } = {}) {
+export function criarExecutor({ pastaTarefa, rodarTestes, ferramentasDaTarefa = [] } = {}) {
   if (typeof pastaTarefa !== 'string' || pastaTarefa === '') throw new TypeError('criarExecutor pede pastaTarefa.');
+  const atendidas = ['read', 'write', 'ls', ...(typeof rodarTestes === 'function' ? [FERRAMENTA_RODAR_TESTES.nome] : [])];
+  const daTarefa = new Map(conferirFerramentas(ferramentasDaTarefa, { reservados: atendidas }).map((f) => [f.nome, f]));
   return async function executar(nome, argumentosEmTexto) {
     let argumentos;
     try {
@@ -167,8 +174,9 @@ export function criarExecutor({ pastaTarefa, rodarTestes } = {}) {
       if (nome === 'rodar_testes' && typeof rodarTestes === 'function') {
         return { texto: String(await rodarTestes()), erro: false, invalida: false };
       }
+      if (daTarefa.has(nome)) return { texto: String(await daTarefa.get(nome).executar(argumentos)), erro: false, invalida: false };
     } catch (erro) {
-      return { texto: `Erro: ${erro.message}`, erro: true, invalida: false };
+      return { texto: `Erro: ${erro?.message ?? String(erro)}`, erro: true, invalida: false };
     }
     return { texto: TEXTO_INDISPONIVEL, erro: true, invalida: false };
   };

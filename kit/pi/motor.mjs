@@ -13,12 +13,35 @@ import { conferirRetomada, variaveisDaRetomada } from './retomada/gatilho.mjs';
 // Extensão da retomada: refaz o pedido quando o modelo encerra o turno com um anúncio. Não registra ferramenta.
 export const EXTENSAO_RETOMADA = fileURLToPath(new URL('./retomada/retomada.ts', import.meta.url));
 
+// Extensão das ferramentas da tarefa: registra as ferramentas que a tarefa da bancada traz.
+export const EXTENSAO_TAREFA = fileURLToPath(new URL('./tarefa/ferramentas-da-tarefa.ts', import.meta.url));
+
 export const FERRAMENTAS_PADRAO = ['read', 'write', 'edit', 'ls', 'grep', 'find'];
 
 // Com extensões, uma lista de nomes em --tools deixaria de fora as ferramentas que elas registram.
 // Esta forma parte da seleção padrão do Pi (read, bash, edit, write e as ferramentas das extensões),
 // tira o shell e acrescenta as outras nativas.
 export const FERRAMENTAS_COM_EXTENSOES = ['-bash', '-powershell', '+ls', '+grep', '+find'];
+
+/**
+ * Escolhe a lista de --tools.
+ * pedidas: a opção `ferramentas` do motor, ou undefined. comFerramenta: quantas extensões que registram
+ * ferramenta vão ser carregadas, fora a das ferramentas da tarefa. nomesDaTarefa: os nomes das ferramentas da tarefa.
+ * Sem `pedidas` e sem extensão que registra ferramenta, vale a lista de nomes do Pi limpo, com os nomes da
+ * tarefa no fim: o pedido sai com as nativas na mesma ordem e as ferramentas da tarefa depois delas.
+ * Com extensão que registra ferramenta, vale a forma que parte da seleção padrão do Pi, que já deixa entrar
+ * as ferramentas de todas as extensões. Uma lista de nomes em `pedidas` ganha os nomes da tarefa que faltarem;
+ * uma lista só de entradas +nome e -nome fica como veio, porque não tira as ferramentas das extensões.
+ */
+export function escolherFerramentas({ pedidas, comFerramenta = 0, nomesDaTarefa = [] } = {}) {
+  if (pedidas !== undefined && pedidas !== null) {
+    if (!Array.isArray(pedidas) || pedidas.length === 0) return pedidas;
+    if (pedidas.every((nome) => typeof nome === 'string' && /^[+-]/.test(nome))) return pedidas;
+    return [...pedidas, ...nomesDaTarefa.filter((nome) => !pedidas.includes(nome))];
+  }
+  if (comFerramenta > 0) return FERRAMENTAS_COM_EXTENSOES;
+  return nomesDaTarefa.length > 0 ? [...FERRAMENTAS_PADRAO, ...nomesDaTarefa] : FERRAMENTAS_PADRAO;
+}
 
 const NIVEIS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const NOME_DO_PACOTE = ['@earendil-works', 'pi-coding-agent'];
@@ -142,7 +165,8 @@ export function resolverBinarioPi(binario = 'pi', ambiente = process.env) {
 /**
  * Ambiente mínimo para o processo do Pi: PATH, variáveis de sistema, a chave e uma pasta de usuário vazia.
  * Nenhuma variável PI_* do processo atual passa. `extras` são variáveis que o próprio motor escolhe
- * (as KIT_RETOMADA_* da extensão de retomada) e entram por último.
+ * (as KIT_RETOMADA_* da extensão de retomada e as KIT_TAREFA_* da extensão das ferramentas da tarefa)
+ * e entram por último.
  */
 export function montarAmbiente({ pastaCasa, chave, ambiente = process.env, extras = {} }) {
   const novo = {};
@@ -322,6 +346,13 @@ function conferirOpcaoRetomada(retomada) {
  * configuração dela por variáveis KIT_RETOMADA_*; sem `registro`, as intervenções vão para
  * retomada.jsonl em pastaRegistro). A extensão de retomada não registra ferramenta e por isso não
  * entra na escolha da lista de --tools: quem decide são só as extensões de `extensoes`.
+ * extensoesSemFerramenta (caminhos): extensões que não registram ferramenta. Entram com -e, depois das de
+ * `extensoes`, e também ficam fora da escolha da lista de --tools.
+ * tarefa ({ nome, gabarito, estado, registro }, os três últimos caminhos de arquivo): liga as ferramentas próprias
+ * da tarefa `nome` de tarefas/registro.mjs. O motor lê os nomes delas, carrega a extensão das ferramentas da tarefa,
+ * passa a configuração por variáveis KIT_TAREFA_* e acrescenta os nomes à lista de --tools (ver escolherFerramentas).
+ * Sem `registro`, as chamadas são anotadas em ferramentas-da-tarefa.jsonl, em pastaRegistro. Se a tarefa não
+ * traz ferramentas, nada muda: a extensão não é carregada e as variáveis não são passadas.
  * prazoMs vale para cada chamada de `enviar`. tetoPedidos vale para a vida do motor.
  */
 export async function criarMotor(opcoes = {}) {
@@ -331,9 +362,23 @@ export async function criarMotor(opcoes = {}) {
   if (!fs.existsSync(pastaTarefa) || !fs.statSync(pastaTarefa).isDirectory()) throw new Error(`pastaTarefa não existe: ${pastaTarefa}`);
   const nivel = normalizarNivel(opcoes.nivel ?? opcoes.esforco);
   const extensoesPedidas = (opcoes.extensoes ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
-  const ferramentas = opcoes.ferramentas ?? (extensoesPedidas.length > 0 ? FERRAMENTAS_COM_EXTENSOES : FERRAMENTAS_PADRAO);
+  if (opcoes.extensoesSemFerramenta !== undefined && !Array.isArray(opcoes.extensoesSemFerramenta)) {
+    throw new TypeError('`extensoesSemFerramenta` precisa ser uma lista de caminhos.');
+  }
+  const semFerramenta = (opcoes.extensoesSemFerramenta ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
   const retomada = opcoes.retomada === undefined || opcoes.retomada === null ? null : conferirOpcaoRetomada(opcoes.retomada);
-  const extensoes = retomada ? [...extensoesPedidas, EXTENSAO_RETOMADA] : extensoesPedidas;
+  // Ferramentas da tarefa: o motor lê os nomes aqui, sem gravar nada, para a lista de --tools.
+  let tarefa = null;
+  if (opcoes.tarefa !== undefined && opcoes.tarefa !== null) {
+    const ligar = await import('./tarefa/ligar.mjs');
+    const pedida = ligar.conferirTarefa(opcoes.tarefa);
+    const dados = { nome: pedida.nome, pasta: path.resolve(pastaTarefa), gabarito: path.resolve(pedida.gabarito), estado: path.resolve(pedida.estado) };
+    const nomes = ligar.nomesDasFerramentas(dados);
+    if (nomes.length > 0) tarefa = { ...dados, registro: pedida.registro, nomes, variaveis: ligar.variaveisDaTarefa };
+  }
+  const ferramentas = escolherFerramentas({ pedidas: opcoes.ferramentas, comFerramenta: extensoesPedidas.length, nomesDaTarefa: tarefa ? tarefa.nomes : [] });
+  // As extensões que não registram ferramenta vão depois das de `extensoes`, e a de retomada por último.
+  const extensoes = [...extensoesPedidas, ...semFerramenta, ...(tarefa ? [EXTENSAO_TAREFA] : []), ...(retomada ? [EXTENSAO_RETOMADA] : [])];
   if (!Array.isArray(ferramentas) || ferramentas.length === 0) throw new Error('`ferramentas` precisa ser uma lista com pelo menos um nome.');
   for (const extensao of extensoes) {
     if (!extensao.startsWith('builtin:') && !fs.existsSync(extensao)) throw new Error(`Extensão não encontrada: ${extensao}`);
@@ -355,9 +400,11 @@ export async function criarMotor(opcoes = {}) {
   const modelos = opcoes.modelos ?? (['S5', 'S5-br-sp', 'S5-nano'].includes(modelo) ? undefined : [modelo]);
   criarPerfilPi({ pasta: pastaPerfil, baseUrl, api, compat: opcoes.compat, baseExata: opcoes.baseExata === true, ...(modelos ? { modelos } : {}) });
   const arquivoRetomada = retomada ? path.resolve(retomada.registro ?? path.join(pastaRegistro, 'retomada.jsonl')) : null;
-  const extras = retomada
-    ? variaveisDaRetomada({ ...retomada, sinal: retomada.sinal ? path.resolve(retomada.sinal) : null, registro: arquivoRetomada })
-    : {};
+  const arquivoDasFerramentasDaTarefa = tarefa ? path.resolve(tarefa.registro ?? path.join(pastaRegistro, 'ferramentas-da-tarefa.jsonl')) : null;
+  const extras = {
+    ...(retomada ? variaveisDaRetomada({ ...retomada, sinal: retomada.sinal ? path.resolve(retomada.sinal) : null, registro: arquivoRetomada }) : {}),
+    ...(tarefa ? tarefa.variaveis({ ...tarefa, registro: arquivoDasFerramentasDaTarefa }) : {}),
+  };
   const ambiente = montarAmbiente({ pastaCasa, chave, extras });
 
   let envios = 0;
@@ -495,6 +542,8 @@ export async function criarMotor(opcoes = {}) {
     pastaPerfil,
     pastaSessoes,
     arquivoRetomada,
+    arquivoDasFerramentasDaTarefa,
+    ferramentasDaTarefa: tarefa ? [...tarefa.nomes] : [],
     comando: { comando: binario.comando, entrada: binario.entrada },
     get pedidos() {
       return pedidos;

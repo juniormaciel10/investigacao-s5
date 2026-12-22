@@ -50,11 +50,14 @@ O motor monta o endereço a partir da base: `/chat/completions` ou `/v1/response
 | `esperaRepeticaoMs` | espera antes da primeira nova tentativa; dobra a cada uma. Um `Retry-After` do servidor vale no lugar | 1000 |
 | `prazoSilencioMs` | aborta o pedido se nenhum byte chegar nesse intervalo | 10 minutos |
 | `rodarTestes` | função da tarefa, `async () => texto`; liga a ferramenta `rodar_testes` | desligada |
+| `ferramentasDaTarefa` | lista de ferramentas próprias da tarefa, `{ nome, descricao, parametros, executar }`, ver "Ferramentas" | nenhuma |
 | `extras` | campos a mais no corpo de todo pedido (por exemplo `{ presence_penalty: 1.5 }`) | nenhum |
 
 ## Ferramentas
 
 Com os nomes e parâmetros do Pi: `read { path, offset?, limit? }`, `write { path, content }` e `ls { path? }`. Todo caminho fica preso a `pastaTarefa`. Erro de ferramenta volta ao modelo como resultado com texto de erro (`Erro: ...`), sem o caminho da máquina. Uma ferramenta definida em `ferramentas` que não seja uma dessas devolve `Ferramenta indisponível nesta bancada.`
+
+Uma tarefa pode trazer ferramentas próprias, e elas entram pela opção `ferramentasDaTarefa`, no contrato de `tarefas/ferramentas.mjs`: cada uma tem `nome`, `descricao`, `parametros` (um JSON Schema de objeto) e `executar(argumentos)`, que devolve o texto do resultado ou uma promessa dele. As definições entram no pedido depois das nativas, depois de `rodar_testes` quando `rodarTestes` está ligada, e depois das definições alternativas de `ferramentas`. O motor recusa, na criação, um nome que repita o de uma ferramenta que ele já manda no pedido; a conferência é a `conferirFerramentas` de `tarefas/ferramentas.mjs`. Na execução, os argumentos passam pela mesma leitura das nativas (o que não é um objeto JSON não chega à ferramenta), `executar` recebe o objeto, e o erro que ela lança volta ao modelo como `Erro: <mensagem>`. As chamadas de uma resposta rodam uma por vez, na ordem em que vieram. Com a lista vazia, o pedido sai igual ao de um motor sem a opção.
 
 ## O que vai em cada pedido
 
@@ -158,7 +161,7 @@ Pelo código: `reamostrar({ trajetoria, ponto, bracos, n, modelo, esforco, baseU
 | `motor.mjs` | `criarMotor`: o laço do agente |
 | `respostas.mjs` | um pedido HTTP e a leitura da resposta, com e sem fluxo, nas duas APIs |
 | `trajetoria.mjs` | formato da trajetória e montagem do corpo dos pedidos |
-| `ferramentas.mjs` | `read`, `write` e `ls` presas à pasta da tarefa |
+| `ferramentas.mjs` | `read`, `write` e `ls` presas à pasta da tarefa, e a execução das ferramentas da tarefa |
 | `reamostrar.mjs` | reamostragem de prefixo, função e linha de comando |
 
 ## Testes

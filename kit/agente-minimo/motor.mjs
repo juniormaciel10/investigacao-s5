@@ -4,6 +4,7 @@ import path from 'node:path';
 import { paraChat, paraResponses, normalizarFerramentas } from './trajetoria.mjs';
 import { criarExecutor, FERRAMENTAS_PADRAO, FERRAMENTA_RODAR_TESTES } from './ferramentas.mjs';
 import { pedirUmaVez, chaveParaBase, ErroDePedido } from './respostas.mjs';
+import { conferirFerramentas } from '../tarefas/ferramentas.mjs';
 
 export const SISTEMA_PADRAO = 'Você é um assistente que trabalha numa pasta de arquivos usando as ferramentas disponíveis.';
 
@@ -34,8 +35,10 @@ function descreverErro(erro) {
  * ou "omitir"), contextoRaciocinio ("all_turns" ou "current_turn"), fluxo (padrão true),
  * maxSaida, tetoSaida (tokens de saída somados na vida do motor), repeticoes (novas
  * tentativas em erro de rede, 429 e 5xx; padrão 2), esperaRepeticaoMs, prazoSilencioMs,
- * rodarTestes (função da tarefa; liga a ferramenta rodar_testes), extras (campos a mais
- * no corpo de todo pedido).
+ * rodarTestes (função da tarefa; liga a ferramenta rodar_testes), ferramentasDaTarefa (lista de
+ * ferramentas próprias da tarefa, { nome, descricao, parametros, executar }; as definições entram
+ * no pedido depois de todas as outras, e nome repetido com uma ferramenta do motor é recusado),
+ * extras (campos a mais no corpo de todo pedido).
  *
  * Devolve { enviar(mensagem), fechar(), trajetoria(), pedidos() }.
  * enviar roda até o agente se dar por encerrado e devolve
@@ -57,10 +60,13 @@ export async function criarMotor(opcoes = {}) {
   }
   const chave = chaveParaBase(o.baseUrl);
 
-  const definicoes = o.ferramentas
+  const doMotor = o.ferramentas
     ? normalizarFerramentas(o.ferramentas)
     : [...FERRAMENTAS_PADRAO, ...(typeof o.rodarTestes === 'function' ? [FERRAMENTA_RODAR_TESTES] : [])];
-  const executar = criarExecutor({ pastaTarefa: o.pastaTarefa, rodarTestes: o.rodarTestes });
+  // As ferramentas da tarefa entram no fim, e o nome delas não pode repetir o de uma ferramenta do motor.
+  const daTarefa = conferirFerramentas(o.ferramentasDaTarefa ?? [], { reservados: doMotor.map((f) => f.nome) });
+  const definicoes = [...doMotor, ...daTarefa.map((f) => ({ nome: f.nome, descricao: f.descricao, parametros: f.parametros }))];
+  const executar = criarExecutor({ pastaTarefa: o.pastaTarefa, rodarTestes: o.rodarTestes, ferramentasDaTarefa: daTarefa });
 
   let arquivoTrajetoria = null;
   let arquivoPedidos = null;

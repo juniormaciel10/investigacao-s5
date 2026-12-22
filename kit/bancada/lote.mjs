@@ -28,6 +28,7 @@ Manifesto:
     "orcamento": 5.00, "custoPorExecucao": 0.30 }
 O campo "prefixo" (prefixo semeado, em bancada/LEIA-ME.md) pode vir na "base" ou numa célula.
 O campo "retomada" (extensão de retomada do Pi, em bancada/LEIA-ME.md) também, só com a camada "pi".
+O campo "semeadura" (semeadura no fio, em bancada/LEIA-ME.md) também; não combina com "prefixo" nem com "retomada".
 
 Cada semente roda em todas as células. A ordem das células é sorteada dentro de cada
 bloco, com semente fixa. Antes de cada execução o lote reserva custoPorExecucao (ou a

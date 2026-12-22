@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { gerarT4, interpretarT4, resolverItemT4, verificarT4 } from './t4.mjs';
 
 function pastaTemporaria(t) {
@@ -286,5 +287,112 @@ test('gerarT4 recusa parametros invalidos', (t) => {
   assert.throws(() => gerarT4({ pasta, semente: 1, itens: 4, prompt: 'longo' }), RangeError);
   assert.throws(() => gerarT4({ pasta: '', semente: 1 }), TypeError);
   assert.throws(() => gerarT4({ pasta, itens: 4 }), TypeError);
+  assert.deepEqual(fs.readdirSync(pasta), []);
+});
+
+const sha256 = (texto) => crypto.createHash('sha256').update(texto).digest('hex');
+
+// Soma de todos os arquivos de dados/, em ordem alfabética: o nome, uma quebra de linha e o conteúdo de cada um.
+function somaDosDados(pasta) {
+  const soma = crypto.createHash('sha256');
+  for (const nome of fs.readdirSync(path.join(pasta, 'dados')).sort()) {
+    soma.update(nome + '\n');
+    soma.update(fs.readFileSync(path.join(pasta, 'dados', nome)));
+  }
+  return soma.digest('hex');
+}
+
+test('com os padroes, a pasta gerada e a mesma de antes das opcoes ordem e titulos', (t) => {
+  // Somas tiradas da versão sem as opções ordem e titulos.
+  const esperadas = [
+    [{ semente: 1 }, 'ead2b4e411fd2be228e833fad6f608b402c1547ec638b7b361919d6f2aeeb870', 'd2e9a21e33f476ca3ac21ecd3e8c7c5ba6fb4e6ac31721c6bd018eac9d946471'],
+    [{ semente: 7, itens: 12, partes: 3 }, 'acb51cd61fe27f6a52b5e9465696cebbedc59c6e272917d656ae4799c0094c57', '45aaffdd439f93049ce746881ee9ae47caf5ef749df9455f3dfdb55daaa4c6aa'],
+    [{ semente: 'texto', itens: 100, partes: 7 }, '85bc2c1a1bb88a3cf08da913566ee5f0cb2d2fb53d3173940c056e3488a21198', '45df6810e581f5536385464a51eb1fdda92bca660a8416d0cd360ded0b169ab7'],
+  ];
+  for (const [parametros, somaDaLista, somaDeDados] of esperadas) {
+    for (const opcoes of [{}, { ordem: 'fixa', titulos: true }]) {
+      const pasta = pastaTemporaria(t);
+      gerarT4({ pasta, ...parametros, ...opcoes });
+      assert.equal(sha256(fs.readFileSync(path.join(pasta, 'TAREFAS.md'))), somaDaLista);
+      assert.equal(somaDosDados(pasta), somaDeDados);
+    }
+  }
+});
+
+test('ordem sorteada: a semente embaralha os temas e o resto da tarefa segue igual', (t) => {
+  const fixa = ['contagens', 'ordenações', 'transformações', 'seleções'];
+  const porTema = { contagens: /^Item \d+: (Conte|Some) /, ordenações: /^Item \d+: (Ponha|Escreva) /, transformações: /^Item \d+: (Passe|Junte) /, seleções: /^Item \d+: Copie / };
+  const ordens = new Set();
+  for (let semente = 1; semente <= 12; semente++) {
+    const pasta = pastaTemporaria(t);
+    const pastaFixa = pastaTemporaria(t);
+    const { gabarito } = gerarT4({ pasta, semente, itens: 16, ordem: 'sorteada' });
+    gerarT4({ pasta: pastaFixa, semente, itens: 16 });
+    const temas = gabarito.partes.map((p) => p.tema);
+    ordens.add(temas.join(','));
+    assert.deepEqual([...temas].sort(), [...fixa].sort());
+    assert.deepEqual(gabarito.partes.map((p) => p.itens.length), [4, 4, 4, 4]);
+    // Os nomes dos arquivos de dados são os mesmos da ordem fixa.
+    assert.deepEqual(fs.readdirSync(path.join(pasta, 'dados')).sort(), fs.readdirSync(path.join(pastaFixa, 'dados')).sort());
+    const texto = ler(pasta, 'TAREFAS.md');
+    assert.deepEqual(texto.split('\n').filter((l) => l.startsWith('## ')), temas.map((tema, i) => `## Parte ${i + 1} de 4: ${tema}`));
+    for (const item of interpretarT4(texto)) assert.match(item.texto, porTema[temas[item.parte - 1]]);
+    // A mesma semente dá a mesma ordem.
+    const outra = pastaTemporaria(t);
+    assert.deepEqual(gerarT4({ pasta: outra, semente, itens: 16, ordem: 'sorteada' }).gabarito, gabarito);
+    assert.equal(ler(outra, 'TAREFAS.md'), texto);
+    resolver(pasta);
+    assert.equal(verificarT4({ pasta, gabarito }).concluida, true);
+  }
+  assert.ok(ordens.size >= 5, 'as sementes dão ordens diferentes');
+  assert.ok([...ordens].some((ordem) => ordem !== fixa.join(',')));
+  // Com mais partes que temas, a ordem sorteada se repete.
+  const temas = gerarT4({ pasta: pastaTemporaria(t), semente: 3, itens: 12, partes: 6, ordem: 'sorteada' }).gabarito.partes.map((p) => p.tema);
+  assert.deepEqual(temas.slice(4), temas.slice(0, 2));
+});
+
+test('sem titulos: a lista vem corrida, com os mesmos itens na mesma ordem', (t) => {
+  for (const ordem of ['fixa', 'sorteada']) {
+    const pasta = pastaTemporaria(t);
+    const comTitulos = pastaTemporaria(t);
+    const { prompt, gabarito } = gerarT4({ pasta, semente: 21, itens: 12, ordem, titulos: false });
+    const referencia = gerarT4({ pasta: comTitulos, semente: 21, itens: 12, ordem });
+    assert.equal(prompt, referencia.prompt);
+    assert.deepEqual(gabarito, referencia.gabarito);
+    for (const nome of fs.readdirSync(path.join(comTitulos, 'dados'))) assert.equal(ler(pasta, `dados/${nome}`), ler(comTitulos, `dados/${nome}`));
+
+    const texto = ler(pasta, 'TAREFAS.md');
+    const linhas = texto.trimEnd().split('\n');
+    const itens = ler(comTitulos, 'TAREFAS.md').split('\n').filter((l) => l.startsWith('Item '));
+    assert.deepEqual(linhas, [
+      'Esta lista tem 12 itens. Cada item pede uma operação sobre um arquivo da pasta dados/ e diz onde gravar o resultado.',
+      '',
+      ...itens,
+      '',
+      'Quando todos os itens estiverem feitos, grave a palavra CONCLUIDO no arquivo saida/FIM.txt.',
+    ]);
+    assert.ok(!/parte|##/i.test(texto));
+
+    const lidos = interpretarT4(texto);
+    assert.equal(lidos.length, 12);
+    assert.deepEqual(lidos.map((i) => i.parte), Array(12).fill(null));
+    assert.deepEqual(lidos.map((i) => ({ ...i, parte: 0 })), interpretarT4(ler(comTitulos, 'TAREFAS.md')).map((i) => ({ ...i, parte: 0 })));
+    const numerado = linhas.map((l, i) => `${i + 1}\t${l}`).join('\r\n');
+    assert.deepEqual(interpretarT4(numerado), lidos);
+    resolver(pasta);
+    assert.equal(verificarT4({ pasta, gabarito }).concluida, true);
+  }
+  const pastaUm = pastaTemporaria(t);
+  gerarT4({ pasta: pastaUm, semente: 1, itens: 1, titulos: false });
+  assert.match(ler(pastaUm, 'TAREFAS.md'), /^Esta lista tem 1 item\. Cada item /);
+  assert.equal(interpretarT4(ler(pastaUm, 'TAREFAS.md')).length, 1);
+});
+
+test('gerarT4 recusa ordem e titulos invalidos', (t) => {
+  const pasta = pastaTemporaria(t);
+  assert.throws(() => gerarT4({ pasta, semente: 1, itens: 4, ordem: 'inversa' }), /ordem "fixa" ou "sorteada"/);
+  assert.throws(() => gerarT4({ pasta, semente: 1, itens: 4, ordem: true }), RangeError);
+  assert.throws(() => gerarT4({ pasta, semente: 1, itens: 4, titulos: 'nao' }), TypeError);
+  assert.throws(() => gerarT4({ pasta, semente: 1, itens: 4, titulos: 0 }), TypeError);
   assert.deepEqual(fs.readdirSync(pasta), []);
 });

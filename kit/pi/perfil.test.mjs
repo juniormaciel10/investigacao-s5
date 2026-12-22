@@ -94,13 +94,16 @@ test('modelos escolhidos: lista de ids ou de objetos, e modelo desconhecido rece
   const perfil = criarPerfilPi({
     pasta,
     baseUrl: 'http://127.0.0.1:9',
-    modelos: ['S5-nano', { id: 'outro', contextWindow: 32000, samplingParams: { presence_penalty: 1.5 } }],
+    modelos: ['S5-nano', { id: 'outro', contextWindow: 32000, samplingParams: { presence_penalty: 1.5 }, samplingParamsByThinkingLevel: { high: { reasoning: { effort: 'high' } } } }],
   });
   const lista = ler(perfil.arquivoModelos).providers.maritaca.models;
   assert.deepEqual(lista.map((m) => m.id), ['S5-nano', 'outro']);
   assert.equal(lista[1].contextWindow, 32000);
   assert.equal(lista[1].maxTokens, 16384);
   assert.deepEqual(lista[1].samplingParams, { presence_penalty: 1.5 });
+  assert.deepEqual(lista[1].samplingParamsByThinkingLevel, { high: { reasoning: { effort: 'high' } } });
+  assert.equal(Object.hasOwn(lista[0], 'samplingParams'), false);
+  assert.equal(Object.hasOwn(lista[0], 'samplingParamsByThinkingLevel'), false);
   assert.equal(ler(perfil.arquivoAjustes).defaultModel, 'S5-nano');
   fs.rmSync(pasta, { recursive: true, force: true });
 });

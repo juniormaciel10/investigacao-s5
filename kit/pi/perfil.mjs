@@ -62,6 +62,7 @@ function montarModelo(modelo) {
     cost: dados.cost ?? conhecido.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     ...(dados.compat ? { compat: dados.compat } : {}),
     ...(dados.samplingParams ? { samplingParams: dados.samplingParams } : {}),
+    ...(dados.samplingParamsByThinkingLevel ? { samplingParamsByThinkingLevel: dados.samplingParamsByThinkingLevel } : {}),
   };
 }
 

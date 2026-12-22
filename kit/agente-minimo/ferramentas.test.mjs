@@ -115,3 +115,59 @@ test('ferramenta desconhecida e rodar_testes sem função devolvem o aviso fixo;
   assert.deepEqual(await quebrado('rodar_testes', '{}'), { texto: 'Erro: caiu', erro: true, invalida: false });
   assert.throws(() => criarExecutor({}), TypeError);
 });
+
+// Ferramentas da tarefa de teste: uma que soma e recusa argumentos errados, e uma que anota a ordem das chamadas.
+function ferramentasDeTeste(ordem = []) {
+  return [
+    {
+      nome: 'somar', descricao: 'Soma dois números.',
+      parametros: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] },
+      executar: (argumentos) => {
+        ordem.push(['somar', argumentos]);
+        if (typeof argumentos.a !== 'number' || typeof argumentos.b !== 'number') throw new Error('a e b têm de ser números');
+        return argumentos.a + argumentos.b;
+      },
+    },
+    {
+      nome: 'anotar', descricao: 'Anota um texto.', parametros: { type: 'object', properties: {} },
+      executar: async (argumentos) => {
+        await new Promise((pronto) => setTimeout(pronto, 10));
+        ordem.push(['anotar', argumentos]);
+        return 'anotado';
+      },
+    },
+  ];
+}
+
+test('ferramentas da tarefa: executar recebe o objeto, o texto volta como resultado e o erro volta como "Erro: ..."', async (t) => {
+  const pasta = pastaDeTeste(t);
+  const ordem = [];
+  const executar = criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: ferramentasDeTeste(ordem) });
+  assert.deepEqual(await executar('somar', j({ a: 2, b: 3 })), { texto: '5', erro: false, invalida: false });
+  assert.deepEqual(await executar('anotar', ''), { texto: 'anotado', erro: false, invalida: false });
+  assert.deepEqual(await executar('somar', j({ a: '2' })), { texto: 'Erro: a e b têm de ser números', erro: true, invalida: false });
+  assert.deepEqual(ordem, [['somar', { a: 2, b: 3 }], ['anotar', {}], ['somar', { a: '2' }]]);
+  // Argumentos que não são um objeto JSON não chegam à ferramenta.
+  assert.deepEqual(await executar('somar', '{"a": 1'), { texto: 'Erro: os argumentos da chamada não são JSON válido.', erro: true, invalida: true });
+  assert.deepEqual(await executar('somar', '[1, 2]'), { texto: 'Erro: os argumentos da chamada têm de ser um objeto JSON.', erro: true, invalida: true });
+  assert.equal(ordem.length, 3);
+  // As nativas seguem iguais, e nome fora da lista continua indisponível.
+  fs.writeFileSync(path.join(pasta, 'a.txt'), 'oi');
+  assert.deepEqual(await executar('read', j({ path: 'a.txt' })), { texto: 'oi', erro: false, invalida: false });
+  assert.deepEqual(await executar('outra', '{}'), { texto: TEXTO_INDISPONIVEL, erro: true, invalida: false });
+});
+
+test('ferramentas da tarefa: nome que o executor ja atende e lista torta sao recusados na criacao', (t) => {
+  const pasta = pastaDeTeste(t);
+  const com = (nome) => [{ nome, descricao: 'x', parametros: { type: 'object', properties: {} }, executar: () => 'x' }];
+  for (const nome of ['read', 'write', 'ls']) {
+    assert.throws(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: com(nome) }), /o agente já tem uma ferramenta com esse nome/);
+  }
+  // rodar_testes só está ocupado quando a função da opção antiga veio.
+  assert.throws(() => criarExecutor({ pastaTarefa: pasta, rodarTestes: async () => 'x', ferramentasDaTarefa: com('rodar_testes') }), RangeError);
+  assert.doesNotThrow(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: com('rodar_testes') }));
+  assert.throws(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: [...com('a'), ...com('a')] }), /mais de uma vez/);
+  assert.throws(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: 'rodar_testes' }), TypeError);
+  assert.throws(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: [{ nome: 'a' }] }), TypeError);
+  assert.doesNotThrow(() => criarExecutor({ pastaTarefa: pasta, ferramentasDaTarefa: [] }));
+});

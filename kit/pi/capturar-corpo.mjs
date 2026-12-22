@@ -188,6 +188,9 @@ function sonda(id, api, descricao, extra = {}) {
   return { id, api, descricao, roteiro, opcoesMotor: { compat: { ...SEM_COMPAT[api], ...(compat ?? {}) }, ...resto } };
 }
 
+// O `reasoning` de cada nível sem o campo `summary`, para o campo samplingParamsByThinkingLevel do modelo.
+const RACIOCINIO_POR_NIVEL = Object.fromEntries(['minimal', 'low', 'medium', 'high'].map((nivel) => [nivel, { reasoning: { effort: nivel } }]));
+
 // Cada sonda muda uma coisa só em relação à primeira da sua API, que roda sem nenhum campo compat.
 export const SONDAS = [
   sonda('R0', 'responses', 'sem nenhum campo `compat` (referência)'),
@@ -207,6 +210,10 @@ export const SONDAS = [
   sonda('R14', 'responses', 'base sem `/v1` no fim', { baseExata: true }),
   sonda('R15', 'responses', 'servidor devolve raciocínio cifrado e `phase`', { roteiro: { modelo: 'cadeia', preambulo: true, raciocinio: 'cifrado', fase: true } }),
   sonda('R16', 'responses', 'servidor devolve raciocínio em texto', { roteiro: { modelo: 'cadeia', preambulo: true, raciocinio: 'texto' } }),
+  sonda('R17', 'responses', '`samplingParamsByThinkingLevel` com `reasoning: { effort }` em `minimal`, `low`, `medium` e `high`, no nível `high`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }] }),
+  sonda('R18', 'responses', 'o mesmo `samplingParamsByThinkingLevel`, no nível `minimal`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }], nivel: 'minimal' }),
+  sonda('R19', 'responses', 'o mesmo `samplingParamsByThinkingLevel`, no nível `off`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }], nivel: 'off' }),
+  sonda('R20', 'responses', 'o `samplingParams` da R13, no nível `minimal`', { modelos: [{ id: 'S5', samplingParams: { reasoning: { effort: 'high' } } }], nivel: 'minimal' }),
   sonda('C0', 'chat', 'sem nenhum campo `compat` (referência)'),
   sonda('C1', 'chat', '`supportsStore: false`', { compat: { supportsStore: false } }),
   sonda('C2', 'chat', '`supportsStore: true`', { compat: { supportsStore: true } }),
@@ -473,7 +480,7 @@ ${tabela(['Sonda', 'Mudança', 'Diferença no primeiro pedido, contra a referên
 ### O que nenhum campo \`compat\` desliga
 
 - A lista de campos \`compat\` da documentação do Pi não tem chave para \`store: false\`, \`stream: true\` nem \`include\`. Nas sondas, \`include\` só saiu com o nível \`off\` (R10).
-- \`summary: "auto"\` dentro de \`reasoning\` também não tem chave. A sonda R13 mostra um contorno: o campo \`samplingParams\` do modelo troca o \`reasoning\` inteiro do corpo.
+- \`summary: "auto"\` dentro de \`reasoning\` também não tem chave. A sonda R13 mostra um contorno: no nível \`high\`, o campo \`samplingParams\` do modelo troca o \`reasoning\` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi, e as sondas R17 a R19 fazem a troca por nível, com \`samplingParamsByThinkingLevel\`. A tabela mostra o que saiu em cada uma.
 - Nenhum dos valores testados de \`sessionAffinityFormat\` tira todos os cabeçalhos de sessão: \`openai-nosession\` tira \`session-id\` e deixa \`x-client-request-id\` (R4); \`openrouter\` troca os dois por \`x-session-id\` (R5).
 - Os cabeçalhos \`x-stainless-*\` e o \`user-agent\` apareceram em todas as sondas, com os mesmos nomes.
 
