@@ -1,0 +1,21 @@
+braço que abre cada bloco: semente 8200 mais o número do bloco na fila s5 e 8300 mais o número do bloco na fila sp
+fila s5, bloco 01: cm, sm
+fila s5, bloco 02: sm, cm
+fila s5, bloco 03: cm, sm
+fila s5, bloco 04: cm, sm
+fila s5, bloco 05: cm, sm
+fila s5, bloco 06: cm, sm
+fila s5, bloco 07: cm, sm
+fila s5, bloco 08: sm, cm
+fila s5, bloco 09: cm, sm
+fila s5, bloco 10: cm, sm
+fila sp, bloco 01: cm, sm
+fila sp, bloco 02: sm, cm
+fila sp, bloco 03: sm, cm
+fila sp, bloco 04: cm, sm
+fila sp, bloco 05: sm, cm
+fila sp, bloco 06: sm, cm
+fila sp, bloco 07: sm, cm
+fila sp, bloco 08: cm, sm
+fila sp, bloco 09: cm, sm
+fila sp, bloco 10: sm, cm
