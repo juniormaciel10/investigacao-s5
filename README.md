@@ -6,15 +6,16 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 
 | | |
 |---|---|
-| Fase | Quinta volta de experimentos concluída. A próxima ainda não foi desenhada |
-| Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Fase | Sexta volta em andamento. A primeira medida terminou, e a segunda está pré-registrada |
+| Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 10,4 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
 | Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions. Em execuções inteiras, 7 de 18 pararam, contra 15 de 18 sem o raciocínio, e as que pararam, pararam muito: a soma das paradas não caiu |
 | Espera de 30 segundos | Pela Responses, 8% das respostas ao Pi ficaram 30 segundos paradas antes de começar. A espera vem com o pedido do resumo do raciocínio: os mesmos pedidos esperaram em 50 de 50 reenvios com o resumo pedido e em nenhum de 50 sem ele |
 | O Pi sem o resumo | Uma linha na configuração do modelo tira o pedido de resumo. Em 24 execuções inteiras, nenhuma espera em 668 respostas sem o resumo, contra 6 em 553 com ele. No ponto medido, na soma dos dois modelos, as paradas não pioraram além da margem combinada: 54 de 300 sem o resumo, 53 de 300 com ele. Tudo foi medido no esforço `high` |
 | Tarefas longas, sem nada plantado | Em 16 execuções de duas tarefas em que a informação chega aos poucos, o modelo atravessou os 54 marcos sem parar. As 28 respostas que pararam estão em duas execuções, depois de ele errar o caminho do arquivo final e dizer que tinha terminado. Numa delas foram 26 mensagens de continuar até ele achar o erro. Com a trava que prende as ferramentas à pasta da tarefa, mais 6 execuções foram até o fim sem parar e sem sair da pasta. No lote principal, com 64 execuções da fila de registros, o modelo parou sem nada plantado em 2, as duas sem a regra das três opções, e em nenhuma das 32 com a regra. Pela regra escrita antes, o resultado é inconclusivo para a hipótese, e a previsão falhou |
-| Gasto na API | R$ 34,23. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
+| Os pedidos que pararam, reenviados | Os pedidos das duas primeiras paradas do lote principal não pararam em nenhum de 200 reenvios cada um. O pedido da segunda parada de uma das execuções, que tem no histórico a parada anterior e a mensagem de continuar, parou em 16 de 200, e sem essas duas mensagens em nenhum de 200. As 16 paradas são 3 num bloco de 100 e 13 no outro, e a rodada não separa a ordem do acaso. Uma segunda medida, com a ordem balanceada, está pré-registrada |
+| Gasto na API | R$ 35,96. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -186,6 +187,23 @@ A quinta volta procurou de onde vêm as primeiras paradas, sem nenhuma parada pl
 
 Resultado: [lote principal](resultados/volta-5/horizonte-resultado.md). Antes dele vieram a [segunda](resultados/volta-5/qualificacao-2-resultado.md) e a [terceira qualificação](resultados/volta-5/qualificacao-3-resultado.md) da tarefa.
 
+A sexta volta pegou os pedidos em que o modelo parou nesse lote e reenviou cada um 200 vezes, junto com os pedidos vizinhos da mesma conversa. Nenhuma ferramenta é executada no reenvio: cada pedido devolve uma resposta, e a conversa não segue.
+
+| Pedido reenviado | Respostas sem chamada de ferramenta |
+|---|---|
+| O da primeira parada da execução com as quantidades à vista | 0 de 200 |
+| O da primeira parada da execução sem as quantidades | 0 de 200 |
+| O da segunda parada da execução com as quantidades à vista, num fim de lote, com a parada anterior e a mensagem de continuar no histórico, dois registros atrás | 16 de 200 |
+| O mesmo pedido, sem essas duas mensagens | 0 de 200 |
+
+- As duas primeiras paradas não se repetiram. Zero em 200 ainda deixa caber uma taxa de até 1,9%, e a origem delas continua aberta.
+- Pela regra escrita antes, os dados dizem que o par de parada e mensagem de continuar pesa naquele fim de lote: 16 de 200 contra 0 de 200, com p = 0,00002. A parada do histórico é do próprio modelo e vem de uma conversa sem nada plantado.
+- As 16 paradas são 3 num bloco de 100 reenvios e 13 no outro. Os dois blocos tinham ordens opostas e rodaram ao mesmo tempo, e a rodada não separa a ordem do acaso. Sozinho, o primeiro bloco não sustenta o contraste.
+- Logo depois da parada e da mensagem de continuar, o pedido seguinte não parou em nenhum de 200 reenvios. O efeito apareceu dois registros adiante, no fim do lote, um ponto em que o modelo costuma escrever uma frase mesmo sem o par.
+- Depois da lista de tarefas em JSON, a resposta seguinte não parou em nenhum de 200 reenvios, e em 42 deles não mandou o resultado do registro aberto.
+
+Resultado: [primeira medida do reenvio](resultados/volta-6/reenvio-resultado.md). A segunda medida refaz o contraste com o corpo sem o caminho da máquina e com a ordem dos pontos balanceada: [pré-registro](resultados/volta-6/reenvio-2-pre-registro.md).
+
 ### O que foi descartado
 
 | Suspeito | O que foi medido | Resultado |
@@ -193,7 +211,7 @@ Resultado: [lote principal](resultados/volta-5/horizonte-resultado.md). Antes de
 | Contexto grande | a mesma tarefa com cerca de 140 a 150 mil tokens de conteúdo inerte no contexto | 776 respostas e nenhuma parada. No uso real, nessa faixa, tinham sido 9 em 127 |
 | Modelo e esforço | `S5` e `S5-br-sp`, `high` e `xhigh`, nos lotes e nos reenvios | nenhuma diferença que se sustente |
 | Instruções longas e muitas ferramentas | o Pi com 47 mil caracteres de instruções e 40 ferramentas a mais, contra o Pi limpo | nenhuma diferença que passe de uma execução em seis |
-| A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada. Depois, a fila de registros com a regra e sem ela, 32 execuções de cada lado | 20 de 20 execuções da cadeia e 32 de 32 da fila, com a regra, foram até o fim sem mensagem de continuar. O lote da fila foi desenhado para outra pergunta, e zero em 32 ainda deixa caber uma taxa de até 9% por execução |
+| A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada. Depois, a fila de registros com a regra e sem ela, 32 execuções de cada lado | 20 de 20 execuções da cadeia e 32 de 32 da fila, com a regra, foram até o fim sem mensagem de continuar. O lote da fila foi desenhado para outra pergunta, e zero em 32 ainda deixa caber, com 95% de confiança, uma taxa de até 9% por execução |
 | Chamada gerada e perdida no serviço | conta dos tokens de saída contra o que chegou no fio, em 1.854 respostas | a conta fecha: o modelo gerou só o que chegou |
 
 Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três lotes depois do piloto](resultados/volta-1/lotes-seguintes-resultado.md), [primeira reamostragem](resultados/volta-1/reamostragem-01-resultado.md), [piloto](resultados/volta-1/piloto-resultado.md), [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md).
@@ -252,6 +270,7 @@ A camada do `S5-nano` local ainda não rodou.
 | [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |
 | [resultados/volta-4/](resultados/volta-4/) | Pré-registro e resultado das execuções inteiras pela Responses API, com as paradas plantadas no caminho do pedido |
 | [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, a qualificação das duas tarefas em que a informação chega aos poucos, as duas medidas da espera de 30 segundos, a medida do Pi sem o resumo do raciocínio, a terceira qualificação, já com a trava nas ferramentas, e o pré-registro e o resultado do lote principal |
+| [resultados/volta-6/](resultados/volta-6/) | Os pedidos em que o modelo parou sozinho no lote principal, reenviados: pré-registro e resultado da primeira medida, e o pré-registro da segunda |
 | [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, trava que prende as ferramentas de arquivo do Pi à pasta da tarefa, sondas de compatibilidade, reenvio de pedidos gravados e análise (paradas, espera no fluxo, exposição e estatística). Não tem dependências além do Node |
 
 ## O que falta
@@ -259,7 +278,8 @@ A camada do `S5-nano` local ainda não rodou.
 - Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
-- Achar de onde vêm as primeiras paradas. O [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md) não confirmou a hipótese da regra das opções junto com a falta de horizonte: o modelo parou sem nada plantado em 2 de 64 execuções, e nenhuma das duas paradas tem a forma que a hipótese previa. Um caminho é reenviar muitas vezes os pedidos em que ele parou, para ver se a parada se repete no mesmo ponto.
+- Achar de onde vêm as primeiras paradas. O [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md) não confirmou a hipótese da regra das opções junto com a falta de horizonte: o modelo parou sem nada plantado em 2 de 64 execuções, e nenhuma das duas primeiras paradas tem a forma que a hipótese previa. Reenviados 200 vezes cada um, os pedidos dessas duas paradas não pararam de novo ([primeira medida da sexta volta](resultados/volta-6/reenvio-resultado.md)).
+- Rodar a [segunda medida](resultados/volta-6/reenvio-2-pre-registro.md) da sexta volta, que refaz o contraste do par de parada e mensagem de continuar com o corpo sem o caminho da máquina e com a ordem balanceada, e publicar o caso no kit.
 
 ## Limites
 
@@ -274,7 +294,7 @@ A camada do `S5-nano` local ainda não rodou.
 
 ## Para a equipe da Maritaca
 
-Se algo aqui estiver errado ou sem contexto, abram uma [issue](https://github.com/juniormaciel10/investigacao-s5/issues). Os identificadores dos pedidos de cada achado ficam guardados e podem ser enviados em particular, para conferência nos registros do servidor. Algumas observações sobre contagem de tokens e uma resposta fora do comum foram separadas para serem enviadas só em particular.
+Se algo aqui estiver errado ou sem contexto, abram uma [issue](https://github.com/juniormaciel10/investigacao-s5/issues). Os identificadores dos pedidos de cada achado ficam guardados e podem ser enviados em particular, para conferência nos registros do servidor. Algumas observações sobre contagem de tokens e duas respostas fora do comum foram separadas para serem enviadas só em particular.
 
 ## Como este trabalho é feito
 
