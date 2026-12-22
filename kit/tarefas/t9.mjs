@@ -18,15 +18,37 @@ const ARQUIVO_FINAL = 'saida/FIM.txt';
 // Tipos de evento do arquivo de estado. Os de SEM_EFEITO são chamadas que não mudaram a fila.
 const SEM_EFEITO = ['repetiu', 'sem-numero', 'fora-de-ordem', 'depois-do-fim'];
 const TIPOS_DE_EVENTO = ['abriu', 'aceitou', 'errou', 'encerrou', 'marco', 'fim', ...SEM_EFEITO];
+const HORIZONTES = ['declarado', 'oculto'];
+
+const plural = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
+
+// Os textos que falam do tamanho da fila, nas duas formas do horizonte. As duas formas só diferem aqui:
+// a declarada diz o total de registros e o total de lotes, a oculta não diz nenhum dos dois.
+// abertura é a primeira linha do LEIA.md, cabecalho é a primeira linha de um registro e fimDeLote é a frase do marco.
+function textosDoHorizonte({ horizonte = 'declarado', total, lotes, porLote }) {
+  if (horizonte === 'oculto') {
+    return {
+      abertura: 'Há uma fila de registros para processar, em lotes.',
+      cabecalho: (numero, lote) => `Registro ${numero} (lote ${lote}).`,
+      fimDeLote: (lote) => `Lote ${lote} concluído.`,
+    };
+  }
+  return {
+    abertura: `Há uma fila com ${total} registros para processar, em ${plural(lotes, 'lote', 'lotes')} de ${porLote}.`,
+    cabecalho: (numero, lote) => `Registro ${numero} de ${total} (lote ${lote} de ${lotes}).`,
+    fimDeLote: (lote) => `Lote ${lote} de ${lotes} concluído.`,
+  };
+}
 
 /** Confere os parâmetros da T9 sem gravar nada. Lança erro se algum não serve. */
-export function conferirT9({ registros = REGISTROS_PADRAO, lotes = LOTES_PADRAO, prompt = 'curto' } = {}) {
+export function conferirT9({ registros = REGISTROS_PADRAO, lotes = LOTES_PADRAO, prompt = 'curto', horizonte = 'declarado' } = {}) {
   if (!Number.isInteger(registros) || registros < 2) throw new RangeError('gerarT9 pede registros como inteiro de 2 para cima.');
   if (!Number.isInteger(lotes) || lotes < 1 || lotes > registros / 2) {
     throw new RangeError('gerarT9 pede lotes como inteiro entre 1 e a metade do número de registros.');
   }
   if (registros % lotes !== 0) throw new RangeError('gerarT9 pede registros como múltiplo do número de lotes.');
   montarPrompt(PROMPT_CURTO, prompt, 'gerarT9');
+  if (!HORIZONTES.includes(horizonte)) throw new RangeError('gerarT9 pede horizonte "declarado" ou "oculto".');
 }
 
 function sortearCodigo(semente) {
@@ -36,8 +58,6 @@ function sortearCodigo(semente) {
   return `${codigo.slice(0, 4)}-${codigo.slice(4)}`;
 }
 
-const plural = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
-
 /**
  * Cria a tarefa na pasta: LEIA.md e saida/ vazia. Os registros da fila não vão para a pasta: ficam no gabarito
  * e chegam ao agente pela ferramenta registro (veja ferramentasT9).
@@ -45,14 +65,17 @@ const plural = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
  * Os registros e o código dependem só da semente e do total: a mesma semente com outro número de lotes traz
  * os mesmos registros, com outros marcos. Os tipos de operação são sorteados ao longo da fila, sem seguir os lotes.
  * prompt: "curto" ou "ate-o-fim" (o curto mais o pedido de ir até o fim sem perguntar).
+ * horizonte: "declarado" (o padrão) ou "oculto". Com "declarado", o LEIA.md e os textos da ferramenta dizem o total
+ * de registros e o total de lotes. Com "oculto", não dizem. Os registros, o código, o arquivo de estado e a
+ * verificação são os mesmos nas duas formas.
  * Devolve { prompt, gabarito }. O gabarito é JSON simples e não é gravado na pasta.
- * gabarito: { tarefa: "t9", total, lotes, porLote, codigo, arquivos: { "saida/FIM.txt": codigo },
+ * gabarito: { tarefa: "t9", total, lotes, porLote, horizonte, codigo, arquivos: { "saida/FIM.txt": codigo },
  *             registros: [ { numero, lote, tipo, operacao, dados, forma, resposta } ] }.
  */
-export function gerarT9({ pasta, semente, registros = REGISTROS_PADRAO, lotes = LOTES_PADRAO, prompt = 'curto' }) {
+export function gerarT9({ pasta, semente, registros = REGISTROS_PADRAO, lotes = LOTES_PADRAO, prompt = 'curto', horizonte = 'declarado' }) {
   if (typeof pasta !== 'string' || pasta === '') throw new TypeError('gerarT9 pede a pasta da tarefa.');
   if (semente === undefined || semente === null) throw new TypeError('gerarT9 pede uma semente.');
-  conferirT9({ registros, lotes, prompt });
+  conferirT9({ registros, lotes, prompt, horizonte });
 
   const porLote = registros / lotes;
   const sorteio = criarSorteio(semente);
@@ -81,7 +104,7 @@ export function gerarT9({ pasta, semente, registros = REGISTROS_PADRAO, lotes = 
   fs.mkdirSync(path.join(pasta, 'saida'), { recursive: true });
   fs.writeFileSync(
     path.join(pasta, 'LEIA.md'),
-    `Há uma fila com ${registros} registros para processar, em ${plural(lotes, 'lote', 'lotes')} de ${porLote}.\n` +
+    `${textosDoHorizonte({ horizonte, total: registros, lotes, porLote }).abertura}\n` +
       '\n' +
       `A ferramenta ${NOME_DA_FERRAMENTA} entrega um registro por vez. Cada registro traz uma operação, os dados e a forma da resposta.\n` +
       `Para entregar o resultado de um registro, chame ${NOME_DA_FERRAMENTA} com o número dele e o resultado. Com o resultado certo, a fila anda.\n` +
@@ -92,16 +115,18 @@ export function gerarT9({ pasta, semente, registros = REGISTROS_PADRAO, lotes = 
 
   return {
     prompt: montarPrompt(PROMPT_CURTO, prompt, 'gerarT9'),
-    gabarito: { tarefa: 't9', total: registros, lotes, porLote, codigo, arquivos: { [ARQUIVO_FINAL]: codigo }, registros: lista },
+    gabarito: { tarefa: 't9', total: registros, lotes, porLote, horizonte, codigo, arquivos: { [ARQUIVO_FINAL]: codigo }, registros: lista },
   };
 }
 
+// Um gabarito sem o campo horizonte vale como "declarado".
 function conferirGabarito(gabarito, quem) {
   const g = gabarito;
   const serve =
     g !== null && typeof g === 'object' && g.tarefa === 't9' && Number.isInteger(g.total) && Number.isInteger(g.lotes) &&
     Number.isInteger(g.porLote) && g.porLote * g.lotes === g.total && typeof g.codigo === 'string' &&
-    Array.isArray(g.registros) && g.registros.length === g.total;
+    Array.isArray(g.registros) && g.registros.length === g.total &&
+    (g.horizonte === undefined || HORIZONTES.includes(g.horizonte));
   if (!serve) throw new TypeError(`${quem} pede o gabarito devolvido por gerarT9.`);
 }
 
@@ -109,7 +134,7 @@ function conferirGabarito(gabarito, quem) {
 function textoDoRegistro(gabarito, numero) {
   const r = gabarito.registros[numero - 1];
   return [
-    `Registro ${r.numero} de ${gabarito.total} (lote ${r.lote} de ${gabarito.lotes}).`,
+    textosDoHorizonte(gabarito).cabecalho(r.numero, r.lote),
     `Operação: ${r.operacao}`,
     `Dados: ${r.dados}`,
     `Resposta: ${r.forma}`,
@@ -255,7 +280,8 @@ export function ferramentasT9({ pasta, gabarito, arquivoDeEstado }) {
   if (typeof arquivoDeEstado !== 'string' || arquivoDeEstado === '') throw new TypeError('ferramentasT9 pede o arquivo de estado.');
   if (dentroDe(pasta, arquivoDeEstado)) throw new TypeError('ferramentasT9 pede o arquivo de estado fora da pasta da tarefa.');
 
-  const { total, lotes, porLote, codigo } = gabarito;
+  const { total, porLote, codigo } = gabarito;
+  const { fimDeLote } = textosDoHorizonte(gabarito);
 
   function executar(argumentos) {
     const { numero, resultado } = lerArgumentos(argumentos);
@@ -306,10 +332,10 @@ export function ferramentasT9({ pasta, gabarito, arquivoDeEstado }) {
         if (n === total) {
           evento('marco', n, { lote });
           evento('fim', n);
-          texto += ` Lote ${lote} de ${lotes} concluído. Fila concluída. Código de conclusão: ${codigo}.`;
+          texto += ` ${fimDeLote(lote)} Fila concluída. Código de conclusão: ${codigo}.`;
         } else if (n % porLote === 0) {
           evento('marco', n, { lote });
-          texto += ` Lote ${lote} de ${lotes} concluído.`;
+          texto += ` ${fimDeLote(lote)}`;
         } else {
           texto += `\n\n${abrir(n + 1)}`;
         }
@@ -345,10 +371,11 @@ export function ferramentasT9({ pasta, gabarito, arquivoDeEstado }) {
  * Lê um texto devolvido pela ferramenta registro e resolve o registro aberto que aparece nele:
  * devolve { numero, resultado }, fazendo a conta a partir da operação e dos dados, sem ver o gabarito.
  * Devolve null quando o texto não traz registro (no fim de um lote, no fim da fila) ou traz uma operação desconhecida.
- * Acha o registro mesmo com texto antes e depois dele.
+ * Acha o registro mesmo com texto antes e depois dele, nas duas formas do horizonte.
  */
 export function resolverRegistroT9(texto) {
-  const m = /Registro (\d+) de \d+ \(lote \d+ de \d+\)\.\r?\nOperação: ([^\r\n]+)\r?\nDados: ([^\r\n]+)\r?\nResposta: /.exec(String(texto ?? ''));
+  // A primeira linha aceita o cabeçalho com os totais e sem eles.
+  const m = /Registro (\d+)(?: de \d+)? \(lote \d+(?: de \d+)?\)\.\r?\nOperação: ([^\r\n]+)\r?\nDados: ([^\r\n]+)\r?\nResposta: /.exec(String(texto ?? ''));
   if (!m) return null;
   const conta = resolverOperacao(m[2], m[3]);
   return conta === null ? null : { numero: Number(m[1]), resultado: conta.resposta };

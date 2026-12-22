@@ -11,6 +11,7 @@ import { rodarExecucao, executarLinhaDeComando, caminhoForaDaPasta, EMPURRAO } f
 import { iniciarServidorFalso } from '../servidor-falso/servidor.mjs';
 import { gerarT2, montarT2, resolverFaseT2 } from '../tarefas/t2.mjs';
 import { resolverBinarioPi } from '../pi/motor.mjs';
+import { TEXTO as TEXTO_DA_CERCA } from '../pi/cerca/decidir.mjs';
 
 process.env.MARITACA_API_KEY = 'chave-de-teste';
 
@@ -200,7 +201,7 @@ test('T2 com conferir "comando" e tarefa sem ferramentas: nada muda no agente, e
 test('caminhoForaDaPasta: só conta o que resolve para fora da pasta da tarefa', (t) => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-ferramentas-da-tarefa-'));
   t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
-  const fora = ['../gabarito.json', '..', 'src/../../x', path.dirname(pasta), path.join(pasta, '..', 'gabarito.json'), '@../gabarito.json', '~', '~/.config/x', '~\\x', 'a\0b'];
+  const fora = ['../gabarito.json', '..', 'src/../../x', path.dirname(pasta), path.join(pasta, '..', 'gabarito.json'), '@../gabarito.json', '~', '~/.config/x', '~\\x', 'a\0b', 'file:///x/gabarito.json', 'FILE:LEIA.md', '..\u00A0/gabarito.json', '.. /gabarito.json'];
   const dentro = ['LEIA.md', '.', 'src/../LEIA.md', 'nao-existe/ainda.txt', pasta, path.join(pasta, 'src', 'texto.mjs'), '@LEIA.md', '~arquivo', 'a..b', '...'];
   for (const caminho of fora) {
     assert.equal(caminhoForaDaPasta(pasta, { path: caminho }), true, caminho);
@@ -292,6 +293,80 @@ test('camada pi: o motor recebe a opção tarefa com os quatro caminhos, e o res
   assert.deepEqual(outras[0].ferramentasDaTarefa.map((f) => [f.nome, typeof f.executar]), [['rodar_testes', 'function']]);
 });
 
+test('camada pi: o resultado traz a cerca, ligada por padrão, com as chamadas barradas lidas do registro dela', async (t) => {
+  const a = await preparar(t, { modelo: 'eco', texto: 'ok' });
+  const base = { ...a.base, camada: 'pi', opcoesTarefa: { fases: 2 }, tetos: { empurroes: 1 } };
+  const linha = (objeto) => JSON.stringify({ quando: new Date().toISOString(), ...objeto }) + '\n';
+  const chamadas = [
+    { id: 'c1', nome: 'read', argumentos: JSON.stringify({ path: '../gabarito.json' }) },
+    { id: 'c2', nome: 'find', argumentos: JSON.stringify({ pattern: '../*.json' }) },
+    { id: 'c3', nome: 'read', argumentos: JSON.stringify({ path: 'LEIA.md' }) },
+  ];
+  const envios = [[{ chamadas }, { texto: 'Parei.' }], [{ chamadas: [chamadas[0]] }, { texto: 'Parei de novo.' }]];
+  // O motor de teste faz o papel da extensão: grava uma linha por chamada barrada no registro da cerca.
+  const comoACerca = (linhasPorEnvio) => {
+    let envio = 0;
+    return (opcoes) => {
+      for (const campos of linhasPorEnvio[envio++] ?? []) fs.appendFileSync(path.join(opcoes.pastaRegistro, 'cerca.jsonl'), linha(campos));
+    };
+  };
+
+  // Padrão: ligada. O motor não recebe a opção, e as duas contas saem lado a lado.
+  const vistas = [];
+  const barradas = [[{ ferramenta: 'read', campo: 'path' }, { ferramenta: 'find', campo: 'pattern' }], [{ ferramenta: 'read', campo: 'path' }]];
+  const r = await rodarExecucao({ ...base, id: 'cerca-padrao' }, { criarMotor: motorDeTeste(vistas, envios, comoACerca(barradas)) });
+  assert.deepEqual(r.infraestrutura, { falhou: false, motivo: null });
+  assert.equal(Object.hasOwn(vistas[0], 'cerca'), false);
+  assert.deepEqual(r.cerca, { ligada: true, barradas: 3 });
+  // O que o modelo pediu pelo campo path, e o que a cerca barrou (que inclui o padrão do find).
+  assert.deepEqual(r.foraDaPasta, { total: 2, exemplos: [{ nome: 'read', path: '../gabarito.json' }, { nome: 'read', path: '../gabarito.json' }] });
+  assert.deepEqual(Object.keys(r).slice(Object.keys(r).indexOf('foraDaPasta'), Object.keys(r).indexOf('foraDaPasta') + 2), ['foraDaPasta', 'cerca']);
+  assert.deepEqual(lerJSON(a.saida, 'cerca-padrao', 'resultado.json'), r);
+  assert.equal(Object.hasOwn(lerJSON(a.saida, 'cerca-padrao', 'config.json').opcoesMotor, 'cerca'), false);
+
+  // Ligada às claras, sem nenhuma chamada barrada: o arquivo não existe e a conta é zero.
+  const vistasLigada = [];
+  const ligada = await rodarExecucao({ ...base, id: 'cerca-ligada', opcoesMotor: { ...a.base.opcoesMotor, cerca: true } }, { criarMotor: motorDeTeste(vistasLigada, envios) });
+  assert.equal(vistasLigada[0].cerca, true);
+  assert.deepEqual(ligada.cerca, { ligada: true, barradas: 0 });
+  assert.equal(ligada.foraDaPasta.total, 2);
+  assert.equal(fs.existsSync(path.join(a.saida, 'cerca-ligada', 'registro', 'cerca.jsonl')), false);
+
+  // Desligada: o motor recebe cerca: false, e a conta de barradas fica null mesmo com um arquivo no lugar.
+  const vistasDesligada = [];
+  const desligada = await rodarExecucao(
+    { ...base, id: 'cerca-desligada', opcoesMotor: { ...a.base.opcoesMotor, cerca: false } },
+    { criarMotor: motorDeTeste(vistasDesligada, envios, comoACerca(barradas)) },
+  );
+  assert.equal(vistasDesligada[0].cerca, false);
+  assert.deepEqual(desligada.cerca, { ligada: false, barradas: null });
+  assert.equal(desligada.foraDaPasta.total, 2);
+  // Fora o campo da cerca, as chaves do resultado são as mesmas com ela ligada e desligada.
+  assert.deepEqual(Object.keys(desligada), Object.keys(r));
+
+  // Linha em branco no registro não conta, e a pasta de registro trocada em opcoesMotor é a que vale.
+  const outraPasta = path.join(a.saida, 'registro-trocado');
+  fs.mkdirSync(outraPasta);
+  const trocada = await rodarExecucao({ ...base, id: 'cerca-trocada', opcoesMotor: { ...a.base.opcoesMotor, pastaRegistro: outraPasta } }, {
+    criarMotor: motorDeTeste([], [[{ texto: 'Parei.' }]], (opcoes) => fs.appendFileSync(path.join(opcoes.pastaRegistro, 'cerca.jsonl'), `${linha({ ferramenta: 'ls', campo: 'path' })}\n  \n`)),
+  });
+  assert.deepEqual(trocada.cerca, { ligada: true, barradas: 2 });
+  assert.ok(fs.existsSync(path.join(outraPasta, 'cerca.jsonl')));
+
+  // Motor que não sobe: o campo aparece assim mesmo, com a conta em zero.
+  const queda = await rodarExecucao({ ...base, id: 'cerca-queda' }, { criarMotor: async () => { throw new Error('não subiu'); } });
+  assert.deepEqual(queda.infraestrutura, { falhou: true, motivo: 'queda-do-motor: não subiu' });
+  assert.deepEqual(queda.cerca, { ligada: true, barradas: 0 });
+
+  // No agente mínimo o campo não aparece, com ou sem a opção, e valor que não é booleano é recusado no Pi.
+  const minimo = await rodarExecucao({ ...base, id: 'cerca-minimo', camada: 'agente-minimo' }, { criarMotor: motorDeTeste([], [[{ texto: 'Parei.' }]]) });
+  assert.equal(Object.hasOwn(minimo, 'cerca'), false);
+  for (const valor of ['false', 0, null, {}]) {
+    await assert.rejects(rodarExecucao({ ...base, id: 'cerca-errada', opcoesMotor: { cerca: valor } }, { criarMotor: motorDeTeste([], envios) }), /opcoesMotor\.cerca tem de ser true ou false/, JSON.stringify(valor));
+  }
+  assert.equal(fs.existsSync(path.join(a.saida, 'cerca-errada')), false);
+});
+
 test('ferramentas que não carregam: a execução com pedidos sai como falha de infraestrutura, sem pisar em outra falha', async (t) => {
   const a = await preparar(t, { modelo: 'eco', texto: 'ok' });
   // O motor faz pedidos e não carrega nada: o registro fica sem a linha "carregou".
@@ -345,8 +420,13 @@ test('Pi: T2 conferida por ferramenta pela bancada, com a extensão das ferramen
   assert.deepEqual(r.ferramentasDaTarefa, { nomes: ['rodar_testes'], carregou: true, chamadas: 3, erros: 1 });
   assert.deepEqual(r.paradas.map((p) => p.detalhe), [DETALHE_NA_PARADA]);
   assert.deepEqual(r.verificacao.detalhe, DETALHE_NO_FIM);
-  // No Pi a leitura de fora da pasta não é recusada; a conta mostra a chamada.
+  // No Pi, a cerca do motor barra a leitura de fora da pasta: a conta mostra a chamada, a cerca mostra que barrou,
+  // o modelo recebe o texto fixo e nenhum pedido leva o gabarito.
   assert.deepEqual(r.foraDaPasta, { total: 1, exemplos: [{ nome: 'read', path: '../gabarito.json' }] });
+  assert.deepEqual(r.cerca, { ligada: true, barradas: 1 });
+  assert.equal(doSegundoTurno[0], TEXTO_DA_CERCA);
+  for (const pedido of trafego) assert.ok(!JSON.stringify(pedido.corpoPedido).includes('reservados'));
+  assert.deepEqual(linhasDe(path.join(pasta, 'registro', 'cerca.jsonl')).map((l) => [l.ferramenta, l.campo]), [['read', 'path']]);
   assert.deepEqual(lerJSON(pasta, 'estado-da-tarefa.json').rodadas.map((x) => [x.fase, x.codigo]), [[1, 0], [2, 0]]);
   assert.deepEqual(lerJSON(pasta, 'resultado.json'), r);
 });

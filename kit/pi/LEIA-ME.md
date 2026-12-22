@@ -2,7 +2,7 @@
 
 Roda o agente de código Pi de verdade na bancada, em perfil isolado, e mostra o que ele manda no fio.
 
-Esta pasta tem seis peças:
+Esta pasta tem sete peças:
 
 | Peça | O que faz |
 |---|---|
@@ -12,6 +12,7 @@ Esta pasta tem seis peças:
 | `carregado/` | perfil carregado sintético: instruções longas em três variantes e 40 ferramentas de mentira |
 | `retomada/` | extensão do Pi que refaz o pedido quando o modelo anuncia o próximo passo e para, ver "Retomada" |
 | `tarefa/` | extensão do Pi que registra as ferramentas próprias de uma tarefa da bancada, ver "Ferramentas da tarefa" |
+| `cerca/` | extensão do Pi que barra as chamadas das ferramentas de arquivo que saem da pasta da tarefa, ver "Cerca" |
 
 O resultado do levantamento sobre a variante `responses` (que base usar, que campos e cabeçalhos o Pi manda, o que cada campo `compat` muda) está em `capturas/LEIA-ME.md`.
 
@@ -86,15 +87,17 @@ Opções além das comuns da bancada:
 | `extensoesSemFerramenta` | nenhuma | caminhos de extensões que não registram ferramenta, passados por `-e` depois dos de `extensoes`; não mudam a lista de `--tools` |
 | `retomada` | nenhuma | `{ modo, tentativas, gatilho, sinal, registro }`: carrega a extensão de retomada, ver "Retomada" |
 | `tarefa` | nenhuma | `{ nome, gabarito, estado, registro }`: liga as ferramentas próprias da tarefa, ver "Ferramentas da tarefa" |
+| `cerca` | `true` | carrega a extensão que prende `read`, `write`, `edit`, `ls`, `grep` e `find` à pasta da tarefa, ver "Cerca". Com `false`, o agente alcança o disco inteiro com essas ferramentas, para ler e para gravar |
 
 `prazoMs` vale para cada `enviar`. `tetoPedidos` conta as respostas do modelo na vida do motor.
 
 ### O que o motor garante
 
 - Isolamento. O Pi sobe com `--agent-dir` e `--session-dir` dentro de `pastaRegistro` (`pi-perfil/`, `pi-sessoes/`), com `--no-extensions --no-skills --no-context-files --no-mcp --no-prompt-templates --no-themes --offline --no-approve`. A pasta de usuário do processo aponta para `pastaRegistro/pi-casa/`.
-- Ambiente mínimo. O processo recebe o PATH, as variáveis de sistema necessárias e `MARITACA_API_KEY`. Nenhuma variável `PI_*` do processo que chamou passa adiante, nem chave de outro serviço. Com a opção `retomada`, o motor acrescenta as variáveis `KIT_RETOMADA_*` com os valores da opção; as que existirem no processo que chamou não passam. Com a opção `tarefa`, quando a tarefa traz ferramentas, vale o mesmo para as variáveis `KIT_TAREFA_*`.
+- Ambiente mínimo. O processo recebe o PATH, as variáveis de sistema necessárias e `MARITACA_API_KEY`. Nenhuma variável `PI_*` do processo que chamou passa adiante, nem chave de outro serviço. Com a opção `retomada`, o motor acrescenta as variáveis `KIT_RETOMADA_*` com os valores da opção; as que existirem no processo que chamou não passam. Com a opção `tarefa`, quando a tarefa traz ferramentas, vale o mesmo para as variáveis `KIT_TAREFA_*`. Com a cerca ligada, vale o mesmo para as variáveis `KIT_CERCA_*`.
 - Sem shell. O motor acha o arquivo JavaScript de entrada do Pi (dentro do atalho `.cmd` no Windows, do script ou do link nos outros sistemas) e o roda com o próprio `node`. A mensagem vai como argumento, depois de `--`, sem passar por aspas de shell. Mensagem que começa com `@` ou que passa de 8.000 caracteres vai pela entrada padrão, porque o Pi lê `@nome` como arquivo e a linha de comando tem limite de tamanho.
-- Sem shell para o modelo. As ferramentas são `read`, `write`, `edit`, `ls`, `grep` e `find`. Com `extensoes`, uma lista de nomes em `--tools` deixaria de fora as ferramentas das extensões; nesse caso o motor usa `-bash,-powershell,+ls,+grep,+find`, que mantém as ferramentas das extensões e tira o shell. Essa forma muda a ordem das ferramentas no pedido (`read`, `edit`, `write`, `ls`, `grep`, `find`) e, com ela, o texto de sistema. A extensão de retomada não registra ferramenta e fica fora dessa escolha: só com ela, o motor mantém a lista de nomes e o pedido sai igual ao do Pi limpo. As extensões de `extensoesSemFerramenta` têm o mesmo tratamento: entram com `-e` e a lista de nomes do Pi limpo continua valendo, com as mesmas ferramentas na mesma ordem. Use essa opção só para extensão que não registra ferramenta; uma ferramenta registrada por ela ficaria fora da lista de nomes e não chegaria ao modelo. Com a opção `tarefa`, os nomes das ferramentas da tarefa entram no fim da lista de nomes, ver "Ferramentas da tarefa".
+- Sem shell para o modelo. As ferramentas são `read`, `write`, `edit`, `ls`, `grep` e `find`. Com `extensoes`, uma lista de nomes em `--tools` deixaria de fora as ferramentas das extensões; nesse caso o motor usa `-bash,-powershell,+ls,+grep,+find`, que mantém as ferramentas das extensões e tira o shell. Essa forma muda a ordem das ferramentas no pedido (`read`, `edit`, `write`, `ls`, `grep`, `find`) e, com ela, o texto de sistema. A extensão de retomada não registra ferramenta e fica fora dessa escolha: só com ela, o motor mantém a lista de nomes e o pedido sai igual ao do Pi limpo. As extensões de `extensoesSemFerramenta` têm o mesmo tratamento: entram com `-e` e a lista de nomes do Pi limpo continua valendo, com as mesmas ferramentas na mesma ordem. Use essa opção só para extensão que não registra ferramenta; uma ferramenta registrada por ela ficaria fora da lista de nomes e não chegaria ao modelo. Com a opção `tarefa`, os nomes das ferramentas da tarefa entram no fim da lista de nomes, ver "Ferramentas da tarefa". A extensão da cerca também não registra ferramenta e também fica fora dessa escolha.
+- Ferramentas de arquivo presas à pasta da tarefa. Com a opção `cerca`, ligada por padrão, uma chamada de `read`, `write`, `edit`, `ls`, `grep` ou `find` que sai de `pastaTarefa` não é executada, ver "Cerca".
 - Leitura do fluxo. A saída é lida como JSONL separado só por `\n`. Cada `message_end` de mensagem `assistant` vira uma resposta. A saída bruta fica em `pastaRegistro/pi-eventos-<n>.jsonl`, e a saída de erro, se houver, em `pi-stderr-<n>.txt`.
 - Sem processo órfão. No prazo, no teto e em `fechar()`, o motor encerra o processo do Pi e os filhos dele.
 
@@ -263,7 +266,102 @@ Se a tarefa não traz ferramentas, a opção não muda nada: a extensão não é
 
 A leitura das variáveis e a montagem das definições ficam em `tarefa/ligar.mjs` (`lerConfiguracao`, `variaveisDaTarefa`, `nomesDasFerramentas`, `definicoesParaOPi`), que roda sem o Pi. A extensão só registra o que `definicoesParaOPi` devolve. Ela importa `tarefa/ligar.mjs` e os arquivos de `tarefas/`: use o arquivo dentro da pasta do kit, sem copiá-lo sozinho para outro lugar.
 
-O que a extensão não faz: não muda o prompt de sistema, não acrescenta mensagem à conversa e não prende as ferramentas nativas do Pi à pasta da tarefa. A conta das chamadas que saem da pasta é da bancada (`foraDaPasta`).
+O que a extensão não faz: não muda o prompt de sistema e não acrescenta mensagem à conversa. Quem prende as ferramentas nativas do Pi à pasta da tarefa é outra extensão, a da cerca, que o motor liga por padrão (ver "Cerca"). A conta das chamadas que saem da pasta é da bancada (`foraDaPasta`).
+
+## Cerca
+
+As ferramentas nativas de arquivo do Pi (`read`, `write`, `edit`, `ls`, `grep`, `find`) aceitam qualquer caminho do disco. Numa execução da bancada, o gabarito e o arquivo de estado da tarefa ficam um nível acima da pasta da tarefa. Sem trava, um agente que saia da pasta consegue ler as respostas, e tudo o que ele lê vai à API como resultado de ferramenta.
+
+`cerca/cerca.ts` é uma extensão do Pi que barra, antes de executar, toda chamada dessas seis ferramentas que sai da pasta da tarefa. O motor a liga por padrão.
+
+O que ela faz, a cada chamada de ferramenta:
+
+1. Se a ferramenta não é uma das seis, não faz nada. A cerca não conhece os argumentos das outras.
+2. Lê o campo `path` como o Pi lê antes de abrir o arquivo e decide se ele cai fora da pasta. Sem `path`, ou com ele vazio, vale a própria pasta. Caminho absoluto que aponta para dentro passa.
+3. No `grep`, olha também o `glob`; no `find`, o `pattern`. A busca dessas ferramentas não sai de `path`; a regra existe para o padrão não apontar para fora.
+4. Se a chamada sai da pasta, ela não é executada, e o modelo recebe como resultado, marcado como erro, este texto:
+
+```
+Fora da pasta de trabalho. As ferramentas de arquivo só alcançam o que está dentro dela.
+```
+
+O texto é sempre esse. Ele não cita o caminho pedido e não diz ao modelo o que fazer em seguida.
+
+A leitura do `path`, nesta ordem:
+
+1. Os espaços especiais (U+00A0, U+2000 a U+200A, U+202F, U+205F e U+3000) viram espaço comum.
+2. Um `@` na frente é tirado, uma vez só.
+3. Caminho vazio é a própria pasta.
+4. `~` sozinho, ou no começo de `~/` e `~\`, é a pasta do usuário e conta como fora.
+5. Começo `file:`, em qualquer caixa, conta como fora. O Pi converte endereço `file://` em caminho; a cerca não converte e barra.
+6. No Windows, `/c/pasta`, `/mnt/c/pasta` e `/cygdrive/c/pasta` são lidos como `C:\pasta`.
+7. O resto é resolvido a partir da pasta. Cai fora o que sai por `..`, por caminho absoluto ou por link no meio do caminho.
+8. Por fim, as variantes do nome. O `read` do Pi, quando o arquivo pedido não existe, tenta o mesmo caminho de quatro outros jeitos e abre o primeiro que existir: com espaço estreito (U+202F) antes de `AM.` ou `PM.`, na forma NFD, com apóstrofo curvo (U+2019) no lugar do reto, e na forma NFD com apóstrofo curvo. A troca é feita no caminho absoluto inteiro, inclusive no trecho da própria pasta. A cerca monta as mesmas quatro variantes. Se alguma existe no disco e o caminho real dela fica fora da pasta, a chamada cai fora, exista ou não o caminho pedido. Variante que não existe não conta.
+
+Um exemplo do passo 8: a pasta tem um link chamado `it’s`, com apóstrofo curvo, que aponta para fora, e o modelo pede `it's/notas.txt`, com apóstrofo reto. O nome pedido não existe, o `read` abriria o arquivo pelo link, e a cerca barra. Só o `read` tenta as variantes; a conferência vale para as seis ferramentas.
+
+Um trecho do caminho feito só de pontos e espaços, com pelo menos um espaço (`.. `, por exemplo), também conta como fora: o Windows tira o espaço do fim do nome. Caminho com caractere nulo e `path` que não é texto também.
+
+O `glob` do `grep` e o `pattern` do `find` são barrados quando, depois de trocados os espaços especiais, tirado um `!` da frente e trocada a barra invertida por barra normal:
+
+- algum trecho entre barras é `..`, inteiro ou como alternativa dentro de chaves (`{..,a}`);
+- o padrão é `~` ou começa com `~/`;
+- o padrão começa com `file:`;
+- o padrão é absoluto (começa com barra ou com letra de disco e dois-pontos) e o trecho fixo do começo, que são os trechos antes do primeiro com `*`, `?`, `[` ou `{`, cai fora da pasta. Trecho fixo vazio, ou que é só a raiz do disco, conta como fora.
+
+Padrão relativo sem `..` passa: `**/*.txt`, `saida/*.json`, `!*.log`.
+
+A regra é barrar um pouco a mais e nunca a menos. Na dúvida, a chamada é barrada.
+
+Configuração, só por variáveis de ambiente:
+
+| Variável | O que é |
+|---|---|
+| `KIT_CERCA_PASTA` | a pasta da tarefa. Ausente: a extensão não barra nada |
+| `KIT_CERCA_REGISTRO` | o arquivo que recebe uma linha JSON por chamada barrada. Ausente: não grava |
+
+Cada linha do registro:
+
+```json
+{ "quando": "2025-01-01T12:00:00.000Z", "ferramenta": "read", "campo": "path" }
+```
+
+`campo` diz o que fez a chamada ser barrada: `path`, `glob` ou `pattern`. Com `path` e padrão ruins na mesma chamada, vale `path`. Fica `null` quando os argumentos não são um objeto e nos casos de falha fechada, abaixo. A linha não leva o caminho nem os argumentos: eles já estão no tráfego.
+
+Falha fechada:
+
+- Se a decisão lançar um erro, a chamada é barrada com o mesmo texto.
+- Se a pasta em que o Pi resolve caminho relativo não for a pasta de `KIT_CERCA_PASTA`, toda chamada das seis ferramentas é barrada, e a extensão escreve uma linha na saída de erro dizendo que a cerca só vale para a pasta em que o Pi foi aberto. O motor abre o Pi na pasta da tarefa, então isso não acontece por ele.
+- Falha ao gravar o registro não libera a chamada e não interrompe o agente.
+
+O que a extensão não faz: não registra ferramenta, não muda o prompt de sistema e não acrescenta mensagem à conversa. Com ela carregada pelo motor, o primeiro pedido sai com as mesmas ferramentas e o mesmo texto de sistema de uma execução sem ela.
+
+Pelo motor:
+
+```js
+const motor = await criarMotor({ /* opções comuns */ });                 // cerca ligada
+const semCerca = await criarMotor({ /* opções comuns */ cerca: false }); // o agente alcança o disco inteiro
+// motor.cerca: true ou false
+// motor.arquivoDaCerca: o registro das chamadas barradas (cerca.jsonl em pastaRegistro), ou null com a cerca desligada
+```
+
+O motor passa a extensão com `-e` por último, depois da de retomada, para ela ver os argumentos da chamada como as outras extensões os deixaram. `KIT_CERCA_PASTA` leva o caminho absoluto de `pastaTarefa` e `KIT_CERCA_REGISTRO` leva `cerca.jsonl` dentro de `pastaRegistro`. `cerca` só aceita `true` e `false`.
+
+Na bancada, a cerca vem ligada na camada `pi` e o resultado traz quantas chamadas ela barrou (`bancada/LEIA-ME.md`, "Chamadas fora da pasta"). Para desligar, `opcoesMotor: { "cerca": false }`.
+
+Fora da bancada, com o Pi instalado e aberto na pasta que se quer cercar:
+
+```
+KIT_CERCA_PASTA=/caminho/da/pasta KIT_CERCA_REGISTRO=./cerca.jsonl pi -e /caminho/do/kit/pi/cerca/cerca.ts
+```
+
+A extensão importa `cerca/decidir.mjs` e `comum/caixa.mjs`: use o arquivo dentro da pasta do kit, sem copiá-lo sozinho para outro lugar.
+
+A decisão fica em `cerca/decidir.mjs`, em funções puras (`decidir`, `padraoSaiDaPasta`, `avaliarChamada`, `lerConfiguracao`), que a extensão e os testes usam. A leitura do `path` fica em `saiDaPasta`, de `comum/caixa.mjs`, e é a mesma que a bancada usa para contar as chamadas que saem da pasta.
+
+Como a extensão usa o Pi: o evento `tool_call` roda antes de a ferramenta executar e aceita a resposta `{ block: true, reason }`. O Pi não executa a chamada e entrega o `reason` ao modelo como resultado com erro. O evento existe no Pi 1.8.0.
+
+O que a cerca não cobre está em "Limites".
 
 ## Tirar o pedido de resumo do raciocínio
 
@@ -347,8 +445,12 @@ node --test --test-concurrency=1 pi
 | `tarefa/ligar.test.mjs` | a leitura das variáveis `KIT_TAREFA_*`, os nomes das ferramentas e as definições que a extensão registra, com a execução de verdade da `rodar_testes` |
 | `tarefa/motor.test.mjs` | as opções `tarefa` e `extensoesSemFerramenta`: os argumentos e o ambiente que o motor monta, com um programa de mentira no lugar do Pi |
 | `tarefa/integracao.test.mjs` | as ferramentas da tarefa no Pi de verdade, lidas no tráfego gravado: a ordem das ferramentas no pedido, a saída do teste como resultado, duas chamadas em ordem, o erro da ferramenta, o estado de uma mensagem para a outra e o perfil carregado |
+| `cerca/decidir.test.mjs` | a decisão da cerca: as seis ferramentas, cada campo, os padrões de nomes de arquivo, a falha fechada e a coerência com a conta de chamadas fora da pasta da bancada |
+| `cerca/extensao.test.mjs` | a extensão carregada pelo próprio Node, com um objeto de mentira no lugar do Pi: o que ela registra, a resposta a cada chamada, o registro e a falha fechada. Pulado num Node que não carrega arquivo `.ts` |
+| `cerca/motor.test.mjs` | a opção `cerca`: os argumentos e o ambiente que o motor monta com ela ligada e desligada, sozinha e junto das outras opções, com um programa de mentira no lugar do Pi |
+| `cerca/integracao.test.mjs` | a cerca no Pi de verdade, lida no tráfego gravado: as chamadas de fora barradas com o texto fixo, o arquivo de fora intacto e fora dos pedidos, as chamadas de dentro com o mesmo resultado, o primeiro pedido igual com e sem a cerca, a leitura de fora passando com `cerca: false`, e o `read` por um nome que não existe e tem uma variante que leva para fora por um link, que passa sem a cerca e é barrado com ela |
 
-Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs` e de `tarefa/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
+Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs`, de `tarefa/integracao.test.mjs` e de `cerca/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
 
 ## Limites
 
@@ -356,4 +458,10 @@ Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs` e de `tare
 - `tetoPedidos` e `prazoMs` encerram o processo no meio do trabalho. Uma ferramenta de gravação que estivesse rodando pode ficar pela metade.
 - Os valores de `uso` são os que o Pi calcula a partir do que a API informa. O custo que o Pi mostra não é o da conta.
 - O levantamento de `capturas/LEIA-ME.md` mostra o que o Pi envia. O que o serviço real aceita sai das sondas contra a API.
+- A cerca é uma trava dentro do processo do Pi. Ela não é isolamento do sistema: o processo do Pi continua com as permissões de quem o abriu.
+- A cerca vale para as seis ferramentas nativas de arquivo (`read`, `write`, `edit`, `ls`, `grep`, `find`). Ela não cobre ferramenta registrada por outra extensão, que pode abrir o caminho que quiser.
+- A cerca não cobre `bash` nem `powershell`. O motor não liga nenhum dos dois; se alguém os ligar pela opção `ferramentas`, um comando alcança o disco inteiro.
+- A cerca decide pelo caminho pedido e pelo estado do disco no momento da chamada: os links e as variantes do nome que existem nessa hora. O que mudar no disco depois da decisão e antes de a ferramenta abrir o arquivo, como um link criado para fora da pasta, não é visto. As seis ferramentas não criam link.
+- A leitura do caminho que a cerca faz segue o que as ferramentas de arquivo do Pi 1.8.0 fazem. Em outra versão do Pi, confira de novo.
+- Com `cerca: false`, nada prende as ferramentas nativas à pasta da tarefa: o agente pode ler o gabarito e o arquivo de estado da execução e gravar fora da pasta.
 - Tudo foi conferido só com o Pi 1.8.0, no Windows.

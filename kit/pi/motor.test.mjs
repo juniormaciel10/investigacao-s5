@@ -16,6 +16,7 @@ import {
   FERRAMENTAS_PADRAO,
   FERRAMENTAS_COM_EXTENSOES,
   EXTENSAO_RETOMADA,
+  EXTENSAO_CERCA,
 } from './motor.mjs';
 
 process.env.MARITACA_API_KEY = 'chave-de-teste-motor-123';
@@ -427,7 +428,8 @@ test('retomada: o motor carrega a extensão, passa a configuração por variáve
     const sem = await criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro, binario });
     const relatoSem = relatoDe((await sem.enviar('ver')).respostas[0]);
     assert.deepEqual(relatoSem.retomada, {});
-    assert.equal(relatoSem.args.includes('-e'), false);
+    // Sem a retomada, a única extensão é a da cerca, que o motor liga por padrão.
+    assert.deepEqual(relatoSem.args.filter((a, i) => relatoSem.args[i - 1] === '-e'), [EXTENSAO_CERCA]);
     assert.equal(relatoSem.args[relatoSem.args.indexOf('--tools') + 1], FERRAMENTAS_PADRAO.join(','));
     assert.equal(sem.arquivoRetomada, null);
     await sem.fechar();
@@ -440,13 +442,12 @@ test('retomada: o motor carrega a extensão, passa a configuração por variáve
       KIT_RETOMADA_REGISTRO: path.join(registro2, 'retomada.jsonl'),
     });
     assert.equal(padrao.arquivoRetomada, path.join(registro2, 'retomada.jsonl'));
-    assert.equal(relato.args[relato.args.indexOf('-e') + 1], EXTENSAO_RETOMADA);
-    assert.equal(relato.args.filter((a) => a === '-e').length, 1);
-    // Só a extensão de retomada: a lista de ferramentas é a do Pi limpo.
+    assert.deepEqual(relato.args.filter((a, i) => relato.args[i - 1] === '-e'), [EXTENSAO_RETOMADA, EXTENSAO_CERCA]);
+    // Só a extensão de retomada e a da cerca: a lista de ferramentas é a do Pi limpo.
     assert.equal(relato.args[relato.args.indexOf('--tools') + 1], FERRAMENTAS_PADRAO.join(','));
     await padrao.fechar();
 
-    // Com outra extensão junto, vale a seleção das extensões, como sem a retomada, e a retomada vai por último.
+    // Com outra extensão junto, vale a seleção das extensões, como sem a retomada, e a retomada vai depois dela, antes da cerca.
     const extensao = path.join(raiz, 'extensao.ts');
     fs.writeFileSync(extensao, 'export default function () {}\n');
     const sinal = path.join(raiz, 'sinal');
@@ -461,7 +462,7 @@ test('retomada: o motor carrega a extensão, passa a configuração por variáve
       KIT_RETOMADA_SINAL: sinal, KIT_RETOMADA_REGISTRO: registro,
     });
     assert.equal(relato3.args[relato3.args.indexOf('--tools') + 1], FERRAMENTAS_COM_EXTENSOES.join(','));
-    assert.deepEqual(relato3.args.filter((a, i) => relato3.args[i - 1] === '-e'), [extensao, EXTENSAO_RETOMADA]);
+    assert.deepEqual(relato3.args.filter((a, i) => relato3.args[i - 1] === '-e'), [extensao, EXTENSAO_RETOMADA, EXTENSAO_CERCA]);
     await cheio.fechar();
 
     const base = { pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: path.join(raiz, 'registro-4'), binario };

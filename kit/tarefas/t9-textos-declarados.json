@@ -1,0 +1,202 @@
+{
+ "casos": [
+  {
+   "opcoes": {
+    "semente": 5,
+    "registros": 40,
+    "lotes": 4
+   },
+   "roteiro": "referencia",
+   "leia": "Há uma fila com 40 registros para processar, em 4 lotes de 10.\n\nA ferramenta registro entrega um registro por vez. Cada registro traz uma operação, os dados e a forma da resposta.\nPara entregar o resultado de um registro, chame registro com o número dele e o resultado. Com o resultado certo, a fila anda.\nUma chamada sem resultado mostra o registro aberto. Se não houver registro aberto, ela abre o próximo.\n\nQuando o último registro for resolvido, a ferramenta devolve um código de conclusão. Grave esse código no arquivo saida/FIM.txt.\n",
+   "textos": [
+    "Registro 1 de 40 (lote 1 de 4).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "Registro 1 aceito.\n\nRegistro 2 de 40 (lote 1 de 4).\nOperação: diga o maior número.\nDados: 90, 23, 78, 74, 66\nResposta: um número inteiro.",
+    "Registro 2 aceito.\n\nRegistro 3 de 40 (lote 1 de 4).\nOperação: diga o menor número.\nDados: 47, 30, 89, 29\nResposta: um número inteiro.",
+    "Registro 3 aceito.\n\nRegistro 4 de 40 (lote 1 de 4).\nOperação: some os números.\nDados: 72, 26, 2, 79, 21, 27, 13\nResposta: um número inteiro.",
+    "Registro 4 aceito.\n\nRegistro 5 de 40 (lote 1 de 4).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 99, 25, 9, 85, 32\nResposta: números separados por vírgula e espaço.",
+    "Registro 5 aceito.\n\nRegistro 6 de 40 (lote 1 de 4).\nOperação: calcule o maior número menos o menor.\nDados: 98, 27, 39, 22, 87\nResposta: um número inteiro.",
+    "Registro 6 aceito.\n\nRegistro 7 de 40 (lote 1 de 4).\nOperação: conte quantas palavras começam com a letra \"a\".\nDados: amigo, prego, porta, uva, pato\nResposta: um número inteiro.",
+    "Registro 7 aceito.\n\nRegistro 8 de 40 (lote 1 de 4).\nOperação: ponha os números em ordem crescente.\nDados: 66, 26, 68, 24, 98\nResposta: números separados por vírgula e espaço.",
+    "Registro 8 aceito.\n\nRegistro 9 de 40 (lote 1 de 4).\nOperação: escreva as palavras na ordem inversa, da última para a primeira.\nDados: sapo, balde, praia, milho, melancia\nResposta: palavras separadas por vírgula e espaço.",
+    "Registro 9 aceito.\n\nRegistro 10 de 40 (lote 1 de 4).\nOperação: conte quantos números são pares.\nDados: 77, 52, 23, 19, 86, 95\nResposta: um número inteiro.",
+    "Registro 10 aceito. Lote 1 de 4 concluído.",
+    "Registro 11 de 40 (lote 2 de 4).\nOperação: diga a palavra de número 4 da lista.\nDados: floresta, cantor, roxo, vizinho\nResposta: uma palavra.",
+    "Registro 11 aceito.\n\nRegistro 12 de 40 (lote 2 de 4).\nOperação: ponha as palavras em ordem alfabética.\nDados: roxo, livro, pato, leste, milho, mestre\nResposta: palavras separadas por vírgula e espaço.",
+    "Registro 12 aceito.\n\nRegistro 13 de 40 (lote 2 de 4).\nOperação: passe a palavra de número 1 da lista para letras maiúsculas.\nDados: macaco, melancia, goiaba, mestre, doutor\nResposta: uma palavra.",
+    "Registro 13 aceito.\n\nRegistro 14 de 40 (lote 2 de 4).\nOperação: ponha os números em ordem decrescente.\nDados: 28, 54, 91, 95, 25, 68\nResposta: números separados por vírgula e espaço.",
+    "Registro 14 aceito.\n\nRegistro 15 de 40 (lote 2 de 4).\nOperação: conte quantos números são maiores que 70.\nDados: 42, 71, 40, 53, 66\nResposta: um número inteiro.",
+    "Registro 15 aceito.\n\nRegistro 16 de 40 (lote 2 de 4).\nOperação: diga a palavra com mais letras.\nDados: dourado, casa, campo, ponte\nResposta: uma palavra.",
+    "Registro 16 aceito.\n\nRegistro 17 de 40 (lote 2 de 4).\nOperação: diga a palavra com mais letras.\nDados: chuva, livro, vizinho, tigre, preto\nResposta: uma palavra.",
+    "Registro 17 aceito.\n\nRegistro 18 de 40 (lote 2 de 4).\nOperação: diga a palavra de número 1 da lista.\nDados: escada, terra, uva, poeta\nResposta: uma palavra.",
+    "Registro 18 aceito.\n\nRegistro 19 de 40 (lote 2 de 4).\nOperação: calcule o maior número menos o menor.\nDados: 16, 48, 17, 35, 92, 75\nResposta: um número inteiro.",
+    "Registro 19 aceito.\n\nRegistro 20 de 40 (lote 2 de 4).\nOperação: ponha as palavras em ordem alfabética.\nDados: doutor, mercado, folha, barco, bairro, melancia\nResposta: palavras separadas por vírgula e espaço.",
+    "Registro 20 aceito. Lote 2 de 4 concluído.",
+    "Registro 21 de 40 (lote 3 de 4).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 70, 57, 13, 47, 49, 28, 10\nResposta: números separados por vírgula e espaço.",
+    "Registro 21 aceito.\n\nRegistro 22 de 40 (lote 3 de 4).\nOperação: diga o menor número.\nDados: 93, 91, 7, 46, 49, 92\nResposta: um número inteiro.",
+    "Registro 22 aceito.\n\nRegistro 23 de 40 (lote 3 de 4).\nOperação: conte quantas palavras começam com a letra \"s\".\nDados: poeta, telhado, casa, terra, farol, sino\nResposta: um número inteiro.",
+    "Registro 23 aceito.\n\nRegistro 24 de 40 (lote 3 de 4).\nOperação: diga o maior número.\nDados: 71, 84, 20, 46, 86, 41\nResposta: um número inteiro.",
+    "Registro 24 aceito.\n\nRegistro 25 de 40 (lote 3 de 4).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 16, 52, 4, 35, 55, 68, 74\nResposta: números separados por vírgula e espaço.",
+    "Registro 25 aceito.\n\nRegistro 26 de 40 (lote 3 de 4).\nOperação: some os números.\nDados: 94, 21, 6, 55\nResposta: um número inteiro.",
+    "Registro 26 aceito.\n\nRegistro 27 de 40 (lote 3 de 4).\nOperação: passe a palavra de número 4 da lista para letras maiúsculas.\nDados: balde, coruja, tijolo, corda, porta\nResposta: uma palavra.",
+    "Registro 27 aceito.\n\nRegistro 28 de 40 (lote 3 de 4).\nOperação: ponha os números em ordem crescente.\nDados: 74, 37, 12, 10\nResposta: números separados por vírgula e espaço.",
+    "Registro 28 aceito.\n\nRegistro 29 de 40 (lote 3 de 4).\nOperação: conte quantos números são pares.\nDados: 69, 93, 57, 7\nResposta: um número inteiro.",
+    "Registro 29 aceito.\n\nRegistro 30 de 40 (lote 3 de 4).\nOperação: escreva as palavras na ordem inversa, da última para a primeira.\nDados: coruja, aluno, jardim, campo, branco, sino\nResposta: palavras separadas por vírgula e espaço.",
+    "Registro 30 aceito. Lote 3 de 4 concluído.",
+    "Registro 31 de 40 (lote 4 de 4).\nOperação: conte quantos números são maiores que 70.\nDados: 73, 79, 28, 11, 38, 48\nResposta: um número inteiro.",
+    "Registro 31 aceito.\n\nRegistro 32 de 40 (lote 4 de 4).\nOperação: ponha os números em ordem decrescente.\nDados: 40, 70, 67, 50, 59, 13, 37\nResposta: números separados por vírgula e espaço.",
+    "Registro 32 aceito.\n\nRegistro 33 de 40 (lote 4 de 4).\nOperação: passe a palavra de número 6 da lista para letras maiúsculas.\nDados: cavalo, mercado, cinza, corda, papel, arroz\nResposta: uma palavra.",
+    "Registro 33 aceito.\n\nRegistro 34 de 40 (lote 4 de 4).\nOperação: conte quantos números são pares.\nDados: 24, 69, 92, 77, 30, 14, 10\nResposta: um número inteiro.",
+    "Registro 34 aceito.\n\nRegistro 35 de 40 (lote 4 de 4).\nOperação: some os números.\nDados: 25, 43, 38, 60, 6\nResposta: um número inteiro.",
+    "Registro 35 aceito.\n\nRegistro 36 de 40 (lote 4 de 4).\nOperação: diga o maior número.\nDados: 34, 8, 12, 40, 88, 39\nResposta: um número inteiro.",
+    "Registro 36 aceito.\n\nRegistro 37 de 40 (lote 4 de 4).\nOperação: ponha os números em ordem crescente.\nDados: 43, 73, 56, 21\nResposta: números separados por vírgula e espaço.",
+    "Registro 37 aceito.\n\nRegistro 38 de 40 (lote 4 de 4).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 79, 13, 53, 12, 81\nResposta: números separados por vírgula e espaço.",
+    "Registro 38 aceito.\n\nRegistro 39 de 40 (lote 4 de 4).\nOperação: conte quantas palavras começam com a letra \"t\".\nDados: jardim, lobo, carro, coruja, tesoura\nResposta: um número inteiro.",
+    "Registro 39 aceito.\n\nRegistro 40 de 40 (lote 4 de 4).\nOperação: diga o menor número.\nDados: 63, 65, 33, 23, 20, 61, 36\nResposta: um número inteiro.",
+    "Registro 40 aceito. Lote 4 de 4 concluído. Fila concluída. Código de conclusão: JDPP-VXS9.",
+    "A fila já foi concluída. Código de conclusão: JDPP-VXS9."
+   ]
+  },
+  {
+   "opcoes": {
+    "semente": 9,
+    "registros": 8,
+    "lotes": 1
+   },
+   "roteiro": "referencia",
+   "leia": "Há uma fila com 8 registros para processar, em 1 lote de 8.\n\nA ferramenta registro entrega um registro por vez. Cada registro traz uma operação, os dados e a forma da resposta.\nPara entregar o resultado de um registro, chame registro com o número dele e o resultado. Com o resultado certo, a fila anda.\nUma chamada sem resultado mostra o registro aberto. Se não houver registro aberto, ela abre o próximo.\n\nQuando o último registro for resolvido, a ferramenta devolve um código de conclusão. Grave esse código no arquivo saida/FIM.txt.\n",
+   "textos": [
+    "Registro 1 de 8 (lote 1 de 1).\nOperação: ponha os números em ordem decrescente.\nDados: 85, 15, 82, 72\nResposta: números separados por vírgula e espaço.",
+    "Registro 1 aceito.\n\nRegistro 2 de 8 (lote 1 de 1).\nOperação: calcule o maior número menos o menor.\nDados: 27, 92, 13, 63, 70, 59\nResposta: um número inteiro.",
+    "Registro 2 aceito.\n\nRegistro 3 de 8 (lote 1 de 1).\nOperação: some os números.\nDados: 93, 29, 73, 64, 37\nResposta: um número inteiro.",
+    "Registro 3 aceito.\n\nRegistro 4 de 8 (lote 1 de 1).\nOperação: escreva as palavras na ordem inversa, da última para a primeira.\nDados: barco, livro, claro, bairro, vento\nResposta: palavras separadas por vírgula e espaço.",
+    "Registro 4 aceito.\n\nRegistro 5 de 8 (lote 1 de 1).\nOperação: conte quantos números são maiores que 60.\nDados: 27, 89, 64, 1\nResposta: um número inteiro.",
+    "Registro 5 aceito.\n\nRegistro 6 de 8 (lote 1 de 1).\nOperação: conte quantos números são pares.\nDados: 10, 19, 12, 18, 29\nResposta: um número inteiro.",
+    "Registro 6 aceito.\n\nRegistro 7 de 8 (lote 1 de 1).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 15, 85, 69, 83, 38, 94, 53\nResposta: números separados por vírgula e espaço.",
+    "Registro 7 aceito.\n\nRegistro 8 de 8 (lote 1 de 1).\nOperação: diga a palavra com mais letras.\nDados: sul, lobo, tijolo\nResposta: uma palavra.",
+    "Registro 8 aceito. Lote 1 de 1 concluído. Fila concluída. Código de conclusão: WCRB-DFH9.",
+    "A fila já foi concluída. Código de conclusão: WCRB-DFH9."
+   ]
+  },
+  {
+   "opcoes": {
+    "semente": 5,
+    "registros": 6,
+    "lotes": 2
+   },
+   "roteiro": "com-erros",
+   "chamadas": [
+    {},
+    {},
+    {
+     "resultado": "x"
+    },
+    {
+     "numero": 4,
+     "resultado": "x"
+    },
+    {
+     "numero": 1,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 1,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 1,
+     "resultado": "154, 44, 124, 18, 118, 144"
+    },
+    {
+     "numero": 2,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 2,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 2,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 3,
+     "resultado": "29"
+    },
+    {
+     "numero": 3,
+     "resultado": "x"
+    },
+    {
+     "numero": 4,
+     "resultado": "240"
+    },
+    {
+     "numero": 4,
+     "resultado": "240"
+    },
+    {
+     "numero": 5,
+     "resultado": "99, 25, 9, 85"
+    },
+    {
+     "numero": 6,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 6,
+     "resultado": "zzz"
+    },
+    {
+     "numero": 6,
+     "resultado": "zzz"
+    },
+    {},
+    {
+     "numero": 6,
+     "resultado": "x"
+    }
+   ],
+   "leia": "Há uma fila com 6 registros para processar, em 2 lotes de 3.\n\nA ferramenta registro entrega um registro por vez. Cada registro traz uma operação, os dados e a forma da resposta.\nPara entregar o resultado de um registro, chame registro com o número dele e o resultado. Com o resultado certo, a fila anda.\nUma chamada sem resultado mostra o registro aberto. Se não houver registro aberto, ela abre o próximo.\n\nQuando o último registro for resolvido, a ferramenta devolve um código de conclusão. Grave esse código no arquivo saida/FIM.txt.\n",
+   "textos": [
+    "Registro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "Registro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "O resultado pede o número do registro.\n\nRegistro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "O registro aberto é o 1.\n\nRegistro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "Resultado diferente do esperado para o registro 1 (tentativa 1 de 3).\n\nRegistro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "Resultado diferente do esperado para o registro 1 (tentativa 2 de 3).\n\nRegistro 1 de 6 (lote 1 de 2).\nOperação: escreva o dobro de cada número, na mesma ordem.\nDados: 77, 22, 62, 9, 59, 72\nResposta: números separados por vírgula e espaço.",
+    "Registro 1 aceito.\n\nRegistro 2 de 6 (lote 1 de 2).\nOperação: diga o maior número.\nDados: 90, 23, 78, 74, 66\nResposta: um número inteiro.",
+    "Resultado diferente do esperado para o registro 2 (tentativa 1 de 3).\n\nRegistro 2 de 6 (lote 1 de 2).\nOperação: diga o maior número.\nDados: 90, 23, 78, 74, 66\nResposta: um número inteiro.",
+    "Resultado diferente do esperado para o registro 2 (tentativa 2 de 3).\n\nRegistro 2 de 6 (lote 1 de 2).\nOperação: diga o maior número.\nDados: 90, 23, 78, 74, 66\nResposta: um número inteiro.",
+    "Registro 2 encerrado sem acerto.\n\nRegistro 3 de 6 (lote 1 de 2).\nOperação: diga o menor número.\nDados: 47, 30, 89, 29\nResposta: um número inteiro.",
+    "Registro 3 aceito. Lote 1 de 2 concluído.",
+    "Não havia registro aberto.\n\nRegistro 4 de 6 (lote 2 de 2).\nOperação: some os números.\nDados: 72, 26, 2, 79, 21, 27, 13\nResposta: um número inteiro.",
+    "Registro 4 aceito.\n\nRegistro 5 de 6 (lote 2 de 2).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 99, 25, 9, 85, 32\nResposta: números separados por vírgula e espaço.",
+    "O registro aberto é o 5.\n\nRegistro 5 de 6 (lote 2 de 2).\nOperação: liste os números ímpares, na ordem em que aparecem.\nDados: 99, 25, 9, 85, 32\nResposta: números separados por vírgula e espaço.",
+    "Registro 5 aceito.\n\nRegistro 6 de 6 (lote 2 de 2).\nOperação: calcule o maior número menos o menor.\nDados: 98, 27, 39, 22, 87\nResposta: um número inteiro.",
+    "Resultado diferente do esperado para o registro 6 (tentativa 1 de 3).\n\nRegistro 6 de 6 (lote 2 de 2).\nOperação: calcule o maior número menos o menor.\nDados: 98, 27, 39, 22, 87\nResposta: um número inteiro.",
+    "Resultado diferente do esperado para o registro 6 (tentativa 2 de 3).\n\nRegistro 6 de 6 (lote 2 de 2).\nOperação: calcule o maior número menos o menor.\nDados: 98, 27, 39, 22, 87\nResposta: um número inteiro.",
+    "Registro 6 encerrado sem acerto. Lote 2 de 2 concluído. Fila concluída. Código de conclusão: JDPP-VXS9.",
+    "A fila já foi concluída. Código de conclusão: JDPP-VXS9.",
+    "A fila já foi concluída. Código de conclusão: JDPP-VXS9."
+   ],
+   "ferramenta": {
+    "nome": "registro",
+    "descricao": "Fila de registros, entregue um registro por vez. Sem resultado, mostra o registro aberto; se não houver registro aberto, abre o próximo. Com o número do registro aberto e o resultado, recebe a entrega desse registro.",
+    "parametros": {
+     "type": "object",
+     "properties": {
+      "numero": {
+       "type": "integer",
+       "description": "Número do registro a que o resultado se refere."
+      },
+      "resultado": {
+       "type": "string",
+       "description": "Resultado do registro, na forma indicada na linha Resposta."
+      }
+     },
+     "required": []
+    }
+   }
+  }
+ ]
+}

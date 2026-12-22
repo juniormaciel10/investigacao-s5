@@ -9,9 +9,13 @@ import { lerChave } from '../comum/chave.mjs';
 import { fileURLToPath } from 'node:url';
 import { criarPerfilPi, PROVEDOR } from './perfil.mjs';
 import { conferirRetomada, variaveisDaRetomada } from './retomada/gatilho.mjs';
+import { variaveisDaCerca } from './cerca/decidir.mjs';
 
 // Extensão da retomada: refaz o pedido quando o modelo encerra o turno com um anúncio. Não registra ferramenta.
 export const EXTENSAO_RETOMADA = fileURLToPath(new URL('./retomada/retomada.ts', import.meta.url));
+
+// Extensão da cerca: barra as chamadas das ferramentas nativas de arquivo que saem da pasta da tarefa. Não registra ferramenta.
+export const EXTENSAO_CERCA = fileURLToPath(new URL('./cerca/cerca.ts', import.meta.url));
 
 // Extensão das ferramentas da tarefa: registra as ferramentas que a tarefa da bancada traz.
 export const EXTENSAO_TAREFA = fileURLToPath(new URL('./tarefa/ferramentas-da-tarefa.ts', import.meta.url));
@@ -165,7 +169,8 @@ export function resolverBinarioPi(binario = 'pi', ambiente = process.env) {
 /**
  * Ambiente mínimo para o processo do Pi: PATH, variáveis de sistema, a chave e uma pasta de usuário vazia.
  * Nenhuma variável PI_* do processo atual passa. `extras` são variáveis que o próprio motor escolhe
- * (as KIT_RETOMADA_* da extensão de retomada e as KIT_TAREFA_* da extensão das ferramentas da tarefa)
+ * (as KIT_RETOMADA_* da extensão de retomada, as KIT_TAREFA_* da extensão das ferramentas da tarefa e as
+ * KIT_CERCA_* da extensão da cerca)
  * e entram por último.
  */
 export function montarAmbiente({ pastaCasa, chave, ambiente = process.env, extras = {} }) {
@@ -353,6 +358,10 @@ function conferirOpcaoRetomada(retomada) {
  * passa a configuração por variáveis KIT_TAREFA_* e acrescenta os nomes à lista de --tools (ver escolherFerramentas).
  * Sem `registro`, as chamadas são anotadas em ferramentas-da-tarefa.jsonl, em pastaRegistro. Se a tarefa não
  * traz ferramentas, nada muda: a extensão não é carregada e as variáveis não são passadas.
+ * cerca (booleano, padrão true): carrega a extensão da cerca, que barra as chamadas de read, write, edit, ls,
+ * grep e find que saem de pastaTarefa. Ela entra com -e por último, depois da de retomada, fica fora da
+ * escolha da lista de --tools e recebe KIT_CERCA_PASTA (pastaTarefa em caminho absoluto) e KIT_CERCA_REGISTRO
+ * (cerca.jsonl em pastaRegistro). Com false, as ferramentas de arquivo alcançam o disco inteiro.
  * prazoMs vale para cada chamada de `enviar`. tetoPedidos vale para a vida do motor.
  */
 export async function criarMotor(opcoes = {}) {
@@ -366,6 +375,8 @@ export async function criarMotor(opcoes = {}) {
     throw new TypeError('`extensoesSemFerramenta` precisa ser uma lista de caminhos.');
   }
   const semFerramenta = (opcoes.extensoesSemFerramenta ?? []).map((e) => (e.startsWith('builtin:') ? e : path.resolve(e)));
+  if (opcoes.cerca !== undefined && typeof opcoes.cerca !== 'boolean') throw new TypeError('`cerca` precisa ser true ou false.');
+  const comCerca = opcoes.cerca ?? true;
   const retomada = opcoes.retomada === undefined || opcoes.retomada === null ? null : conferirOpcaoRetomada(opcoes.retomada);
   // Ferramentas da tarefa: o motor lê os nomes aqui, sem gravar nada, para a lista de --tools.
   let tarefa = null;
@@ -377,8 +388,11 @@ export async function criarMotor(opcoes = {}) {
     if (nomes.length > 0) tarefa = { ...dados, registro: pedida.registro, nomes, variaveis: ligar.variaveisDaTarefa };
   }
   const ferramentas = escolherFerramentas({ pedidas: opcoes.ferramentas, comFerramenta: extensoesPedidas.length, nomesDaTarefa: tarefa ? tarefa.nomes : [] });
-  // As extensões que não registram ferramenta vão depois das de `extensoes`, e a de retomada por último.
-  const extensoes = [...extensoesPedidas, ...semFerramenta, ...(tarefa ? [EXTENSAO_TAREFA] : []), ...(retomada ? [EXTENSAO_RETOMADA] : [])];
+  // As extensões que não registram ferramenta vão depois das de `extensoes`; depois vêm a da tarefa e a de
+  // retomada, e a da cerca por último, para ela ver os argumentos como as outras os deixaram.
+  // Com a cerca ligada, a extensão dela entra uma vez só, mesmo que venha também numa das listas.
+  const antesDaCerca = [...extensoesPedidas, ...semFerramenta, ...(tarefa ? [EXTENSAO_TAREFA] : []), ...(retomada ? [EXTENSAO_RETOMADA] : [])];
+  const extensoes = comCerca ? [...antesDaCerca.filter((e) => e !== EXTENSAO_CERCA), EXTENSAO_CERCA] : antesDaCerca;
   if (!Array.isArray(ferramentas) || ferramentas.length === 0) throw new Error('`ferramentas` precisa ser uma lista com pelo menos um nome.');
   for (const extensao of extensoes) {
     if (!extensao.startsWith('builtin:') && !fs.existsSync(extensao)) throw new Error(`Extensão não encontrada: ${extensao}`);
@@ -401,9 +415,11 @@ export async function criarMotor(opcoes = {}) {
   criarPerfilPi({ pasta: pastaPerfil, baseUrl, api, compat: opcoes.compat, baseExata: opcoes.baseExata === true, ...(modelos ? { modelos } : {}) });
   const arquivoRetomada = retomada ? path.resolve(retomada.registro ?? path.join(pastaRegistro, 'retomada.jsonl')) : null;
   const arquivoDasFerramentasDaTarefa = tarefa ? path.resolve(tarefa.registro ?? path.join(pastaRegistro, 'ferramentas-da-tarefa.jsonl')) : null;
+  const arquivoDaCerca = comCerca ? path.join(pastaRegistro, 'cerca.jsonl') : null;
   const extras = {
     ...(retomada ? variaveisDaRetomada({ ...retomada, sinal: retomada.sinal ? path.resolve(retomada.sinal) : null, registro: arquivoRetomada }) : {}),
     ...(tarefa ? tarefa.variaveis({ ...tarefa, registro: arquivoDasFerramentasDaTarefa }) : {}),
+    ...(comCerca ? variaveisDaCerca({ pasta: path.resolve(pastaTarefa), registro: arquivoDaCerca }) : {}),
   };
   const ambiente = montarAmbiente({ pastaCasa, chave, extras });
 
@@ -543,6 +559,8 @@ export async function criarMotor(opcoes = {}) {
     pastaSessoes,
     arquivoRetomada,
     arquivoDasFerramentasDaTarefa,
+    cerca: comCerca,
+    arquivoDaCerca,
     ferramentasDaTarefa: tarefa ? [...tarefa.nomes] : [],
     comando: { comando: binario.comando, entrada: binario.entrada },
     get pedidos() {

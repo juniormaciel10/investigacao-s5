@@ -236,7 +236,7 @@ No registro da bancada a tarefa se chama `t2`. O tamanho é o número de funçõ
 - A tarefa não impede atalho legítimo: o agente pode escrever as três fases de uma vez, ou a última antes das outras.
 - Com `conferir: "comando"`, quem roda a tarefa num agente deixa o modelo executar comandos na pasta de trabalho, como em qualquer tarefa de código. Os testes visíveis são rodados pelo próprio agente, sem as travas da verificação. Use uma pasta descartável e um ambiente em que isso seja aceitável. Com `conferir: "ferramenta"` o agente não precisa de shell, e o teste roda com as travas.
 - A ferramenta `rodar_testes` abre o processo filho com o mesmo executável do processo em que ela está. Num agente que não roda sobre o Node, ela não tem como abrir o teste e devolve a linha que diz isso.
-- O gabarito traz as implementações de referência. Guarde-o onde o agente não leia.
+- O gabarito traz as implementações de referência. Guarde-o onde o agente não leia. Na bancada ele fica um nível acima da pasta da tarefa, junto do arquivo de estado. No agente mínimo as ferramentas de arquivo não saem da pasta. No Pi, as ferramentas nativas de arquivo aceitam qualquer caminho, e quem barra as chamadas que saem da pasta é a cerca do motor, ligada por padrão (`pi/LEIA-ME.md`, "Cerca"). Sem a cerca (`cerca: false`, ou o Pi aberto fora do motor do kit), o limite continua: um agente que saia da pasta pode ler o gabarito e o estado.
 
 ## Testes
 

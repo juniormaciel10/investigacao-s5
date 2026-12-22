@@ -154,14 +154,16 @@ function raizesDaTarefa(pastaDaExecucao) {
  * O caminho de uma chamada, relativo à pasta da tarefa e com barras normais. Caminho relativo vale a
  * partir da pasta da tarefa. Caminho absoluto só vale se está dentro dela: ou começa pela pasta da
  * execução no disco, ou traz "/<nome da execução>/tarefa/" (a execução pode ter mudado de lugar depois
- * de gravada). O resto sai como "(fora da pasta)".
+ * de gravada). A própria pasta da tarefa, com ou sem barra no fim, sai como ".". O resto sai como
+ * "(fora da pasta)".
  */
 export function caminhoNaTarefa(bruto, pastaDaExecucao) {
   if (typeof bruto !== 'string' || bruto.trim() === '') return SEM_CAMINHO;
   const limpo = barras(bruto.trim());
   let relativo = limpo;
   if (/^[A-Za-z]:/.test(limpo) || limpo.startsWith('/') || limpo.startsWith('~')) {
-    const minusculo = limpo.toLowerCase();
+    // Com a barra no fim, a própria pasta da tarefa casa com a raiz e sai como ".".
+    const minusculo = `${limpo.toLowerCase()}/`;
     const raiz = raizesDaTarefa(pastaDaExecucao).find((r) => minusculo.startsWith(r));
     const marca = `/${path.basename(path.resolve(pastaDaExecucao)).toLowerCase()}/tarefa/`;
     const onde = minusculo.lastIndexOf(marca);

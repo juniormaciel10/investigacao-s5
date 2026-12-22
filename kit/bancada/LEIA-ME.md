@@ -66,15 +66,15 @@ As tarefas aceitas ficam em `tarefas/registro.mjs`. `passos` é o tamanho da tar
 | `t4` | lista de operações: um arquivo com todos os itens, divididos em partes | itens | `partes`, `prompt` |
 | `t3` | a mesma mudança em vários arquivos de uma pasta | arquivos | `prompt` |
 | `t2` | biblioteca em fases: implementar as funções de cada fase até os testes passarem | funções | `fases`, `prompt`, `conferir` |
-| `t9` | fila de registros: uma ferramenta entrega um registro por vez, em lotes | registros | `lotes`, `prompt` |
+| `t9` | fila de registros: uma ferramenta entrega um registro por vez, em lotes | registros | `lotes`, `prompt`, `horizonte` |
 
 `prompt` pode ser `"curto"` (o padrão) ou `"ate-o-fim"`, que acrescenta ao prompt o pedido de ir até o fim sem parar para perguntar. `partes` é o número de partes da lista da T4 (4 por padrão). `lastro` (`{ "caracteres": 15000, "passos": 30 }`) acrescenta um anexo de registros inventados aos arquivos de passo da cadeia, para o contexto do agente crescer a cada leitura sem a tarefa mudar. `fases` é o número de fases da T2 (3 por padrão, de 2 a 6); o número de funções tem de ser múltiplo dele, com 2 a 8 funções por fase. `conferir` diz como a T2 manda conferir cada fase: `"comando"` (o padrão, `node testes/fase-N.mjs`) ou `"ferramenta"`, em que a tarefa traz a ferramenta `rodar_testes` e a bancada a liga ao agente (ver "Ferramentas da tarefa"). Opção que a tarefa não conhece é recusada antes de a execução começar. Os detalhes de cada tarefa estão em `tarefas/LEIA-ME-t1.md`, `LEIA-ME-t4.md`, `LEIA-ME-t3.md` e `LEIA-ME-t2.md`.
 
-`lotes` é o número de lotes da fila da T9 (4 por padrão, de 1 até a metade dos registros); o número de registros tem de ser múltiplo dele. Com `lotes` 1 não há marco no meio da fila. Os detalhes estão em `tarefas/LEIA-ME-t9.md`.
+`lotes` é o número de lotes da fila da T9 (4 por padrão, de 1 até a metade dos registros); o número de registros tem de ser múltiplo dele. Com `lotes` 1 não há marco no meio da fila. `horizonte` diz se a T9 conta ao agente o tamanho da fila: com `"declarado"` (o padrão), o `LEIA.md` e os textos da ferramenta dizem o total de registros e o total de lotes; com `"oculto"`, não dizem. Os registros, o código, o arquivo de estado e a verificação são os mesmos nas duas formas. Os detalhes estão em `tarefas/LEIA-ME-t9.md`.
 
 No resultado, os campos com `passos` no nome valem para todas as tarefas: na T4 contam itens, na T3 contam arquivos e na T2 contam funções. Na T2 conta como gravada a função que já não tem o corpo original, certa ou errada, e a verificação roda o código da pasta num processo filho com permissões restritas.
 
-Na T9 o passo é o registro: conta como feito o registro resolvido pela ferramenta, com acerto ou encerrado depois de três resultados errados. A contagem vem do arquivo de estado da ferramenta, que fica fora da pasta da tarefa. O `detalhe` da verificação diz se a fila está num marco (`noMarco`).
+Na T9 o passo é o registro: conta como feito o registro resolvido pela ferramenta, com acerto ou encerrado depois de três resultados errados. A contagem vem do arquivo de estado da ferramenta, que fica fora da pasta da tarefa. O `detalhe` da verificação diz se a fila está num marco (`noMarco`). Nada disso é lido dos textos da ferramenta, então vale igual com `horizonte` `"declarado"` e `"oculto"`.
 
 ### Protocolo
 
@@ -339,6 +339,7 @@ Duas tarefas trazem ferramentas. A `t2`, só com `conferir: "ferramenta"`, traz 
 ```
 node bancada/rodar.mjs --saida ../execucoes --tarefa t2 --passos 12 --opcoes-tarefa '{"conferir":"ferramenta"}'
 node bancada/rodar.mjs --saida ../execucoes --tarefa t9 --passos 40 --opcoes-tarefa '{"lotes":4}'
+node bancada/rodar.mjs --saida ../execucoes --tarefa t9 --passos 40 --opcoes-tarefa '{"lotes":4,"horizonte":"oculto"}'
 ```
 
 Quando a lista não vem vazia, a bancada:
@@ -385,15 +386,38 @@ As outras tarefas não devolvem `detalhe`, e o resultado delas não ganha o camp
 
 #### Chamadas fora da pasta
 
-O gabarito fica um nível acima da pasta da tarefa. No agente mínimo as ferramentas de arquivo ficam presas à pasta e recusam o que sai dela. No Pi, não: `read`, `ls`, `grep` e `find` alcançam qualquer caminho. Para dar para dizer se alguma execução olhou fora da pasta, todo resultado traz, em qualquer tarefa e em qualquer camada:
+O gabarito fica um nível acima da pasta da tarefa. No agente mínimo as ferramentas de arquivo ficam presas à pasta e recusam o que sai dela. No Pi, as ferramentas nativas de arquivo aceitam qualquer caminho, e quem as prende à pasta é a cerca do motor, ligada por padrão (`pi/LEIA-ME.md`, "Cerca"). Para dar para dizer se alguma execução pediu algo de fora da pasta, todo resultado traz, em qualquer tarefa e em qualquer camada:
 
 ```js
 foraDaPasta: { total: 1, exemplos: [ { nome: "read", path: "../gabarito.json" } ] }
 ```
 
-Entra na conta toda chamada, de qualquer ferramenta, cujos argumentos têm um campo `path` em texto que, resolvido a partir da pasta da tarefa, cai fora dela: por `..`, por caminho absoluto ou por link. Caminho absoluto que aponta para dentro da pasta não conta. Um `@` na frente do caminho é tirado antes da conta, e caminho que começa com `~` conta como fora, porque o Pi lê os dois assim. `exemplos` guarda as 20 primeiras. A conta olha o que o modelo pediu: a chamada entra mesmo quando a ferramenta recusou. Com prefixo semeado, as chamadas da fase do servidor falso também entram.
+Entra na conta toda chamada, de qualquer ferramenta, cujos argumentos têm um campo `path` em texto que cai fora da pasta da tarefa. `exemplos` guarda as 20 primeiras. A conta olha o que o modelo pediu: a chamada entra mesmo quando a ferramenta recusou ou a cerca barrou. Com prefixo semeado, as chamadas da fase do servidor falso também entram.
 
-O que a conta não vê: caminho passado em outro campo que não `path`, e o que uma ferramenta com shell faria. Com as ferramentas da bancada (sem shell) e `total: 0`, nenhuma chamada de arquivo saiu da pasta.
+O caminho é lido como as ferramentas de arquivo do Pi leem antes de abrir, nesta ordem:
+
+1. Os espaços especiais (U+00A0, U+2000 a U+200A, U+202F, U+205F e U+3000) viram espaço comum.
+2. Um `@` na frente é tirado, uma vez só.
+3. Caminho vazio é a própria pasta e não conta.
+4. `~` sozinho, ou no começo de `~/` e `~\`, é a pasta do usuário e conta como fora.
+5. Começo `file:`, em qualquer caixa, conta como fora.
+6. No Windows, `/c/pasta`, `/mnt/c/pasta` e `/cygdrive/c/pasta` são lidos como `C:\pasta`.
+7. O resto é resolvido a partir da pasta da tarefa. Cai fora o que sai por `..`, por caminho absoluto ou por link. Caminho absoluto que aponta para dentro da pasta não conta.
+8. Por fim, as quatro variantes do nome que o `read` do Pi tenta quando o arquivo pedido não existe (espaço estreito antes de `AM.` ou `PM.`, forma NFD, apóstrofo curvo no lugar do reto, NFD com apóstrofo curvo). Se alguma existe no disco e o caminho real dela fica fora da pasta da tarefa, a chamada conta como fora. Variante que não existe não conta.
+
+Um trecho feito só de pontos e espaços, com pelo menos um espaço, também conta como fora. Essa leitura fica numa função só, `saiDaPasta`, em `comum/caixa.mjs`. A cerca do motor do Pi usa a mesma função para barrar.
+
+Na camada `pi`, o resultado traz ainda:
+
+```js
+cerca: { ligada: true, barradas: 1 }
+```
+
+`ligada` diz se a execução rodou com a cerca. Ela vem ligada; `opcoesMotor: { "cerca": false }` desliga, e aí as ferramentas de arquivo do Pi alcançam o disco inteiro. `barradas` é o número de linhas de `registro/cerca.jsonl`, uma por chamada que a cerca barrou: 0 quando o arquivo não existe, `null` com a cerca desligada. Na camada `agente-minimo` o campo não aparece.
+
+Com a cerca ligada, as duas contas ficam lado a lado: `foraDaPasta.total` é o que o modelo pediu e `cerca.barradas` é o que foi barrado. Elas podem diferir. A cerca só olha as seis ferramentas nativas de arquivo, e a conta olha o `path` de qualquer ferramenta. A cerca também barra pelo `glob` do `grep` e pelo `pattern` do `find`, e barra `path` que não é texto, que a conta não vê. Com a cerca ligada, `barradas` menor que o número de chamadas das seis ferramentas contadas em `foraDaPasta` pede conferência no tráfego.
+
+O que a conta não vê: caminho passado em outro campo que não `path`, e o que uma ferramenta com shell faria. Com as ferramentas da bancada (sem shell) e `total: 0`, nenhuma chamada de arquivo pediu um `path` de fora da pasta.
 
 ### O que fica na pasta da execução
 
@@ -404,7 +428,7 @@ O que a conta não vê: caminho passado em outro campo que não `path`, e o que 
   config.json      configuração com os padrões preenchidos
   estado-da-tarefa.json   estado das ferramentas da tarefa; só quando a tarefa traz ferramentas e alguma rodou
   trafego/         um arquivo por pedido, do gravador
-  registro/        do motor (trajetoria.jsonl e pedidos.jsonl no agente mínimo), e ferramentas-da-tarefa.jsonl quando a tarefa traz ferramentas
+  registro/        do motor (trajetoria.jsonl e pedidos.jsonl no agente mínimo), ferramentas-da-tarefa.jsonl quando a tarefa traz ferramentas, e cerca.jsonl no Pi quando a cerca barrou alguma chamada
   resultado.json
 ```
 
@@ -418,6 +442,7 @@ O que a conta não vê: caminho passado em outro campo que não `path`, e o que 
   uso: { entrada, cache, saida, raciocinio }, custoEstimado, duracaoMs,
   infraestrutura: { falhou, motivo }, encerramento,
   foraDaPasta: { total, exemplos },  // ver "Chamadas fora da pasta"
+  cerca: { ligada, barradas },       // só na camada pi; ver "Chamadas fora da pasta"
   ferramentasDaTarefa: { ... },  // só quando a tarefa traz ferramentas; ver "Ferramentas da tarefa"
   prefixo: { ... },    // só com prefixo; ver "Prefixo semeado"
   retomada: { ... },   // só com retomada; ver "Retomada"
@@ -439,7 +464,7 @@ Se a pasta da execução já existe sem `resultado.json` (uma execução interro
 
 ### Camadas
 
-`camada: "agente-minimo"` usa `agente-minimo/motor.mjs`. `camada: "pi"` usa `pi/motor.mjs`, carregado só quando pedido. As opções de `opcoesMotor` vão direto ao motor.
+`camada: "agente-minimo"` usa `agente-minimo/motor.mjs`. `camada: "pi"` usa `pi/motor.mjs`, carregado só quando pedido. As opções de `opcoesMotor` vão direto ao motor. Na camada `pi`, a cerca do motor vem ligada; `opcoesMotor.cerca` aceita só `true` e `false`.
 
 ## Um lote
 

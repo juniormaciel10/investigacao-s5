@@ -7,7 +7,7 @@ Peças pequenas que o resto do kit usa. Só módulos `node:`, sem dependências.
 | `sse.mjs` | `criarAnalisadorSSE()` e `lerSSE(corpo)`: leem um fluxo de Server-Sent Events, mesmo cortado em qualquer ponto |
 | `http.mjs` | `pedirJSON(...)` e `pedirFluxo(...)`: pedidos HTTP com prazo total e prazo de silêncio |
 | `chave.mjs` | `lerChave()`: lê `MARITACA_API_KEY` do ambiente. É o único lugar do kit que lê a chave |
-| `caixa.mjs` | `resolverDentro(base, relativo)`: caminho absoluto dentro de `base`, ou erro se sair dela |
+| `caixa.mjs` | `resolverDentro(base, relativo)`: caminho absoluto dentro de `base`, ou erro se sair dela. `saiDaPasta(base, caminho)`: diz se um caminho pedido por um agente cai fora de `base` |
 | `sorteio.mjs` | `criarSorteio(semente)`: sorteio que se repete com a mesma semente |
 
 ## Exemplos
@@ -35,6 +35,13 @@ resolverDentro('/tmp/tarefa', '../fora.txt');        // lança erro
 ```
 
 ```js
+import { saiDaPasta } from './caixa.mjs';
+saiDaPasta('/tmp/tarefa', 'saida/passo-01.txt');     // false
+saiDaPasta('/tmp/tarefa', '@../gabarito.json');      // true
+saiDaPasta('/tmp/tarefa', 'file:///tmp/tarefa/a');   // true: endereço file: conta sempre como fora
+```
+
+```js
 import { criarSorteio } from './sorteio.mjs';
 const s = criarSorteio(42);
 s.inteiro(1, 6); s.escolher(['a', 'b']); s.embaralhar([1, 2, 3]); s.palavra(5);
@@ -47,6 +54,8 @@ s.inteiro(1, 6); s.escolher(['a', 'b']); s.embaralhar([1, 2, 3]); s.palavra(5);
 - `pedirFluxo` devolve também `texto` e `cancelar()`. Quando a resposta não é `text/event-stream` (um erro em JSON, por exemplo), `itens` vem vazio e `texto` traz o corpo.
 - Erros de prazo trazem o campo `codigo`: `PRAZO` (prazo total), `SILENCIO` (nenhum byte no intervalo) ou `CANCELADO`.
 - `resolverDentro` aceita caminho absoluto quando ele fica dentro de `base`.
+- `saiDaPasta` lê o caminho como as ferramentas de arquivo do Pi 1.8.0 leem antes de abrir: troca os espaços especiais por espaço comum, tira um `@` da frente, trata o vazio como a própria pasta, conta `~` e `file:` como fora, lê `/c/pasta` como `C:\pasta` no Windows e passa o resto a `resolverDentro`. Depois confere as quatro variantes do nome que o `read` do Pi tenta quando o arquivo pedido não existe (espaço estreito antes de `AM.` ou `PM.`, forma NFD, apóstrofo curvo no lugar do reto, NFD com apóstrofo curvo): se alguma existe no disco e o caminho real dela fica fora de `base`, o caminho conta como fora. Devolve sempre verdadeiro ou falso e, na dúvida, verdadeiro. É o ponto único da decisão: a bancada conta com ela as chamadas que saem da pasta (`foraDaPasta`) e a cerca do motor do Pi barra com ela (`pi/LEIA-ME.md`, "Cerca").
+- `trocarEspacosEspeciais(texto)`, também de `caixa.mjs`, faz só a troca dos espaços.
 
 ## Testes
 

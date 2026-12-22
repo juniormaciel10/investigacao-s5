@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TAREFAS, NOMES_DAS_TAREFAS } from '../tarefas/registro.mjs';
 import { montarFerramentasDaTarefa, lerRegistroDasFerramentas } from '../tarefas/ferramentas.mjs';
-import { resolverDentro } from '../comum/caixa.mjs';
+import { saiDaPasta } from '../comum/caixa.mjs';
 import { iniciarGravador } from '../gravador/gravador.mjs';
 import { classificarParada } from '../analise/classificar.mjs';
 import { custo } from '../analise/custo.mjs';
@@ -95,23 +95,15 @@ function argumentosComoObjeto(argumentos) {
 
 /**
  * Diz se o campo `path` de uma chamada aponta para fora da pasta da tarefa.
- * O caminho é resolvido a partir da pasta, como as ferramentas de arquivo fazem: sai da pasta por "..",
- * por caminho absoluto ou por link. Um "@" na frente é tirado antes, e caminho que começa com "~" conta
- * como fora, porque há agente que lê os dois assim. Caminho absoluto que aponta para dentro não conta.
+ * A leitura do caminho é a de saiDaPasta, em comum/caixa.mjs, a mesma que a cerca do motor do Pi usa para
+ * barrar: sai da pasta por "..", por caminho absoluto, por link, por "~", por endereço "file:" ou, no Windows,
+ * pelo formato /c/pasta. Um "@" na frente é tirado antes. Caminho absoluto que aponta para dentro não conta.
  * Sem `path` em texto, ou com ele vazio, devolve false.
  */
 export function caminhoForaDaPasta(pastaTarefa, argumentos) {
   const objeto = argumentosComoObjeto(argumentos);
   if (objeto === null || typeof objeto.path !== 'string') return false;
-  const caminho = objeto.path.startsWith('@') ? objeto.path.slice(1) : objeto.path;
-  if (caminho === '') return false;
-  if (caminho === '~' || caminho.startsWith('~/') || caminho.startsWith('~\\')) return true;
-  try {
-    resolverDentro(pastaTarefa, caminho);
-    return false;
-  } catch {
-    return true;
-  }
+  return saiDaPasta(pastaTarefa, objeto.path);
 }
 
 // Confere o prefixo semeado e devolve { passos, paradas, textos? }, com as paradas em ordem e sem repetição.
@@ -197,6 +189,9 @@ function conferirConfig(config) {
     }
     if (!c.gravar) throw new RangeError('bancada: ritmo só vale com o gravador ligado.');
   }
+  if (c.camada === 'pi' && c.opcoesMotor !== null && typeof c.opcoesMotor === 'object' && c.opcoesMotor.cerca !== undefined && typeof c.opcoesMotor.cerca !== 'boolean') {
+    throw new TypeError('bancada: opcoesMotor.cerca tem de ser true ou false.');
+  }
   if (c.prefixo !== undefined) c.prefixo = conferirPrefixo(c);
   if (c.retomada !== undefined) {
     if (c.camada !== 'pi') throw new RangeError('bancada: retomada só vale com a camada "pi".');
@@ -278,6 +273,15 @@ function resumirRetomada(config, arquivo, marcas) {
   };
 }
 
+// Conta as linhas não vazias de um arquivo. Sem o arquivo, devolve 0.
+function contarLinhas(arquivo) {
+  try {
+    return fs.readFileSync(arquivo, 'utf8').split('\n').filter((linha) => linha.trim() !== '').length;
+  } catch {
+    return 0;
+  }
+}
+
 async function carregarMotor(camada) {
   // O motor do Pi só é carregado quando a camada pede.
   const modulo = camada === 'pi' ? await import('../pi/motor.mjs') : await import('../agente-minimo/motor.mjs');
@@ -338,6 +342,9 @@ async function carregarMotor(camada) {
  * O resultado traz sempre foraDaPasta: { total, exemplos: [{ nome, path }] }: as chamadas, de qualquer ferramenta,
  * cujo campo `path` aponta para fora da pasta da tarefa, com até 20 exemplos. A conta inclui as chamadas
  * recusadas pela ferramenta e as da fase do prefixo.
+ * Na camada "pi", o resultado traz também cerca: { ligada, barradas }. `ligada` diz se o motor rodou com a cerca
+ * (ligada por padrão; opcoesMotor.cerca: false desliga) e `barradas` é o número de linhas de
+ * <execução>/registro/cerca.jsonl, uma por chamada que a cerca barrou: 0 sem o arquivo, null com a cerca desligada.
  * O segundo parâmetro aceita { criarMotor } para trocar o motor (usado em teste).
  * Devolve o conteúdo de resultado.json.
  */
@@ -382,6 +389,9 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   let gravador = null;
   let motor = null;
   let servidorDoPrefixo = null;
+  // Cerca do motor do Pi: ligada salvo opcoesMotor.cerca: false. O registro dela fica na pasta de registro do motor.
+  const cercaLigada = c.camada === 'pi' ? c.opcoesMotor?.cerca !== false : null;
+  let registroDaCerca = path.join(pastaRegistro, 'cerca.jsonl');
   const prefixo = c.prefixo ? { passos: c.prefixo.passos, paradas: c.prefixo.paradas, pedidos: 0, empurroes: 0, trocou: false, passosNaTroca: null } : null;
   const semeadura = c.semeadura ? criarSemeadura(c.semeadura) : null;
   let respostasVistas = 0;
@@ -491,6 +501,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
         : {}),
     };
     if (Number.isFinite(c.tetos.tokensSaida)) opcoes.tetoSaida = c.tetos.tokensSaida;
+    registroDaCerca = path.join(opcoes.pastaRegistro, 'cerca.jsonl');
     motor = await criar(opcoes);
 
     let mensagem = prompt;
@@ -611,6 +622,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
   }
 
   const concluiu = verificacao.percorrida;
+  const cerca = c.camada === 'pi' ? { ligada: cercaLigada, barradas: cercaLigada ? contarLinhas(registroDaCerca) : null } : null;
   const primeira = paradas[0] ?? null;
   const resultado = {
     id: c.id,
@@ -634,6 +646,7 @@ export async function rodarExecucao(config, { criarMotor } = {}) {
     infraestrutura,
     encerramento,
     foraDaPasta,
+    ...(cerca ? { cerca } : {}),
     ...(temFerramentas ? { ferramentasDaTarefa: resumoDasFerramentas } : {}),
     ...(prefixo ? { prefixo } : {}),
     ...(c.retomada ? { retomada: resumirRetomada(c.retomada, arquivoRetomada, marcas) } : {}),

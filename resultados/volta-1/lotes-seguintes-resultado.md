@@ -78,6 +78,7 @@ Com as dez sementes:
 - Medida secundária, lida no texto final de cada execução. Com a regra original, a resposta final fechou com a lista de três opções em 6 de 10 execuções. Com a regra reescrita, em 1 de 10, e outra fechou com duas opções. Sem a regra, em nenhuma. O modelo segue a regra em parte, e só no fim da tarefa: nenhuma resposta do meio da cadeia parou para oferecer opções.
 - O [experimento do histórico semeado](historico-semeado-resultado.md) mediu o outro lado dessa hipótese: quando paradas com lista de opções já estão no histórico, seguidas de pedidos de continuar, a resposta seguinte vem sem chamada em 24 de 100 reenvios.
 - O texto de algumas regras do perfil carregado foi reescrito depois, para a publicação; o tamanho e a estrutura são os mesmos. As 30 execuções deste lote usaram o texto anterior.
+- Acrescentado em 22 de dezembro de 2026. Uma conferência das chamadas gravadas mostrou que numa das 21 execuções da expansão, a da célula `sem-regra` com a semente 210, o modelo listou três pastas de fora da pasta da tarefa. Foi numa resposta do meio da cadeia, a mesma em que leu o arquivo do passo 25. Ele não leu nenhum arquivo de fora, o gabarito não foi tocado, e a execução seguiu até o fim com os 30 passos certos. As listas com os nomes das pastas foram para a API dentro da conversa. A conferência está descrita no [resultado da segunda qualificação da volta 5](../volta-5/qualificacao-2-resultado.md).
 
 ## Limite de taxa
 

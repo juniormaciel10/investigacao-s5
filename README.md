@@ -7,13 +7,14 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 | | |
 |---|---|
 | Fase | Quarta volta de experimentos concluída, quinta em andamento |
-| Testes contra a API | 243 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Testes contra a API | 259 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
 | Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions. Em execuções inteiras, 7 de 18 pararam, contra 15 de 18 sem o raciocínio, e as que pararam, pararam muito: a soma das paradas não caiu |
 | Espera de 30 segundos | Pela Responses, 8% das respostas ao Pi ficaram 30 segundos paradas antes de começar. A espera vem com o pedido do resumo do raciocínio: os mesmos pedidos esperaram em 50 de 50 reenvios com o resumo pedido e em nenhum de 50 sem ele |
 | O Pi sem o resumo | Uma linha na configuração do modelo tira o pedido de resumo. Em 24 execuções inteiras, nenhuma espera em 668 respostas sem o resumo, contra 6 em 553 com ele. No ponto medido, na soma dos dois modelos, as paradas não pioraram além da margem combinada: 54 de 300 sem o resumo, 53 de 300 com ele. Tudo foi medido no esforço `high` |
-| Gasto na API | R$ 30,68. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
+| Tarefas longas, sem nada plantado | Em 16 execuções de duas tarefas em que a informação chega aos poucos, o modelo atravessou os 54 marcos sem parar. As 28 respostas que pararam estão em duas execuções, depois de ele errar o caminho do arquivo final e dizer que tinha terminado. Numa delas foram 26 mensagens de continuar até ele achar o erro |
+| Gasto na API | R$ 31,06. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -181,6 +182,7 @@ Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três 
 ### Outros achados
 
 - Atalho e conclusão falsa. Diante de arquivos grandes, os dois modelos trocaram a leitura por uma busca, com o mesmo padrão. A busca não pegou a última instrução da tarefa. O modelo declarou a tarefa concluída e manteve a declaração diante de quatro pedidos de continuar seguidos. [Resultado do contexto grande](resultados/volta-1/contexto-resultado.md).
+- Caminho errado e conclusão falsa. Na fila de registros o modelo grava o arquivo final por caminho absoluto. Em 2 de 11 execuções o caminho saiu com uma pasta a menos, e o arquivo foi parar fora da pasta da tarefa. O modelo disse que tinha terminado e manteve a declaração diante da mensagem de continuar: 2 mensagens numa execução e 26 na outra, com 16 respostas seguidas sem chamada de ferramenta. Cobrado, ele procurou pelo disco e leu arquivos de fora da pasta. [Resultado](resultados/volta-5/qualificacao-2-resultado.md).
 - Campos de amostragem. A API só aceita `presence_penalty` no valor fixo de cada modelo (2 no `S5` e no `S5-br-sp`, 1.5 no `S5-nano`) e `top_p` em 0.95. Um cliente que manda os padrões da OpenAI, `presence_penalty: 0` ou `top_p: 1`, recebe 400. A documentação dá padrão 0 e intervalo de -2 a 2 para a penalidade. [Resultado](resultados/volta-1/amostragem-resultado.md).
 - Chamada malformada. Com `tool_choice: "required"`, 2 de 200 respostas trouxeram o texto `<tool_call>` no conteúdo, e uma delas trouxe uma chamada com os argumentos `{"arguments": null}` antes da chamada certa.
 - Limite de taxa. O erro 429 vem num terceiro formato (`detail` como texto), sem o cabeçalho `Retry-After`, e os tokens servidos do cache contam no limite por minuto. [Resultado dos três lotes](resultados/volta-1/lotes-seguintes-resultado.md).
@@ -230,21 +232,23 @@ A camada do `S5-nano` local ainda não rodou.
 | [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
 | [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |
 | [resultados/volta-4/](resultados/volta-4/) | Pré-registro e resultado das execuções inteiras pela Responses API, com as paradas plantadas no caminho do pedido |
-| [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, as duas medidas da espera de 30 segundos e a medida do Pi sem o resumo do raciocínio |
-| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, sondas de compatibilidade, reenvio de pedidos gravados e análise (paradas, espera no fluxo, exposição e estatística). Não tem dependências além do Node |
+| [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, a qualificação das duas tarefas em que a informação chega aos poucos, as duas medidas da espera de 30 segundos, a medida do Pi sem o resumo do raciocínio e os pré-registros da terceira qualificação e do lote principal |
+| [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, trava que prende as ferramentas de arquivo do Pi à pasta da tarefa, sondas de compatibilidade, reenvio de pedidos gravados e análise (paradas, espera no fluxo, exposição e estatística). Não tem dependências além do Node |
 
 ## O que falta
 
 - Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
-- Medir paradas espontâneas, sem nada plantado, numa tarefa em que a informação chega aos poucos. As duas tarefas com marcos que o kit tinha não serviram. O kit ganhou duas tarefas para isso, ainda não medidas contra a API: uma fila de registros entregue por uma ferramenta, um por vez ([T9](kit/tarefas/LEIA-ME-t9.md)), e uma biblioteca de código em fases ([T2](kit/tarefas/LEIA-ME-t2.md)).
+- Medir de novo, com a trava das ferramentas ligada, as duas células da fila de registros ([T9](kit/tarefas/LEIA-ME-t9.md)) que ficaram com uma execução só, e a fila de 8 lotes no Pi carregado ([pré-registro](resultados/volta-5/qualificacao-3-pre-registro.md)).
+- Rodar o lote principal da quinta volta, sem nada plantado: a fila de registros no Pi carregado, com e sem a regra das três opções e com e sem as quantidades à vista ([pré-registro](resultados/volta-5/horizonte-pre-registro.md)). A hipótese é que o modelo encerra a resposta no fim de um pedaço do trabalho quando a regra das opções e a falta de horizonte vêm juntas.
 
 ## Limites
 
 - As tarefas da bancada são sintéticas e mecânicas. O efeito do histórico foi medido em dois pontos de duas conversas e confirmado em execuções inteiras de uma tarefa.
 - As paradas plantadas no histórico foram escritas para o experimento. Nas execuções inteiras, as paradas seguintes são do próprio modelo.
 - Na bancada o modelo não tem terminal. O Pi roda com seis ferramentas: `read`, `write`, `edit`, `ls`, `grep` e `find`. No uso real o agente costuma ter um terminal, e parte do trabalho passa por ele.
+- Até 22 de dezembro as ferramentas de arquivo do Pi alcançavam o disco inteiro nas execuções da bancada. Em 3 das 260 execuções com o Pi o modelo saiu da pasta da tarefa, e em 2 delas leu o gabarito, depois de já ter resolvido a tarefa. Essas duas não contam para o critério da qualificação. Desde então o motor do Pi do kit carrega uma trava que barra essas chamadas antes de executar ([`kit/pi/LEIA-ME.md`](kit/pi/LEIA-ME.md), seção "Cerca"). Ela vale dentro do processo do Pi e não isola o sistema.
 - Nos lotes da bancada, o nome da célula aparece no caminho da pasta de trabalho, que o Pi põe no prompt de sistema. Os reenvios não têm essa diferença: os corpos comparados só mudam no que foi plantado.
 - A amostra de uso real que deu origem ao trabalho é pequena, de um dia num só ambiente.
 - No `S5` e no `S5-br-sp`, quem olha de fora vê o mesmo fluxo quando o modelo encerra o turno e quando o serviço encerra a resposta. Só a Maritaca confirma qual dos dois aconteceu, pelos registros do servidor.

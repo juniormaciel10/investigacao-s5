@@ -9,7 +9,7 @@ Tudo o que esta investigação roda está aqui: as tarefas, o agente mínimo, a 
 | [`tarefas/`](tarefas/LEIA-ME-t1.md) | Tarefas geradas por semente, com verificador: a cadeia de passos (T1 e T8), a lista de operações em partes ([T4](tarefas/LEIA-ME-t4.md)), a mesma mudança em vários arquivos ([T3](tarefas/LEIA-ME-t3.md)), a biblioteca em fases ([T2](tarefas/LEIA-ME-t2.md)) e a fila de registros entregue por uma ferramenta ([T9](tarefas/LEIA-ME-t9.md)). Uma tarefa pode trazer ferramentas próprias para o agente |
 | [`bancada/`](bancada/LEIA-ME.md) | Roda uma tarefa num agente, manda continuar quando ele para e grava o resultado. Roda lotes com orçamento e retomada |
 | [`agente-minimo/`](agente-minimo/LEIA-ME.md) | O menor agente que serve para o teste: um laço de pedidos e ferramentas, na Chat Completions e na Responses |
-| [`pi/`](pi/LEIA-ME.md) | O Pi de verdade na bancada, em perfil isolado: limpo ou carregado com instruções longas e muitas ferramentas |
+| [`pi/`](pi/LEIA-ME.md) | O Pi de verdade na bancada, em perfil isolado: limpo ou carregado com instruções longas e muitas ferramentas. As ferramentas de arquivo ficam presas à pasta da tarefa por uma cerca, ligada por padrão |
 | [`gravador/`](gravador/LEIA-ME.md) | Proxy local que grava cada pedido e cada pedaço da resposta, com os segredos mascarados |
 | [`servidor-falso/`](servidor-falso/LEIA-ME.md) | Servidor local que responde como a API, guiado por roteiro, para ensaiar sem custo e sem rede |
 | [`reenvio/`](reenvio/LEIA-ME.md) | Reenvia o corpo exato de um pedido gravado e conta a forma das respostas. Planta histórico num pedido gravado e tira dele os caminhos da máquina |

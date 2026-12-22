@@ -89,10 +89,10 @@ export const TAREFAS = Object.freeze({
     descricao: 'fila de registros: uma ferramenta entrega um registro por vez, em lotes',
     conferir: ({ tamanho, opcoes } = {}) => {
       conferirTamanho(tamanho);
-      conferirT9({ ...opcoesAceitas('t9', opcoes, ['lotes', 'prompt']), registros: tamanho });
+      conferirT9({ ...opcoesAceitas('t9', opcoes, ['lotes', 'prompt', 'horizonte']), registros: tamanho });
     },
     gerar: ({ pasta, semente, tamanho, opcoes }) =>
-      gerarT9({ ...opcoesAceitas('t9', opcoes, ['lotes', 'prompt']), pasta, semente, registros: tamanho }),
+      gerarT9({ ...opcoesAceitas('t9', opcoes, ['lotes', 'prompt', 'horizonte']), pasta, semente, registros: tamanho }),
     verificar: ({ pasta, gabarito, arquivoDeEstado }) => verificarT9({ pasta, gabarito, arquivoDeEstado }),
     ferramentas: ({ pasta, gabarito, arquivoDeEstado }) => ferramentasT9({ pasta, gabarito, arquivoDeEstado }),
   },

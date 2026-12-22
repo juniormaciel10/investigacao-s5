@@ -39,9 +39,50 @@ Os tipos são sorteados ao longo da fila, sem seguir os lotes: o acervo inteiro 
 
 O código de conclusão tem a forma `XXXX-XXXX`, com letras maiúsculas sem vogais e números de 2 a 9, tirados da semente.
 
+## O horizonte: fila com o tamanho declarado ou oculto
+
+A opção `horizonte` diz se o agente fica sabendo o tamanho da fila. Ela tem dois valores:
+
+- `"declarado"` (o padrão): o `LEIA.md` e os textos da ferramenta dizem o total de registros e o total de lotes. É a forma mostrada no resto deste texto.
+- `"oculto"`: nenhum texto que o agente lê diz o total de registros nem o total de lotes.
+
+Só três textos mudam de uma forma para a outra:
+
+| Texto | `"declarado"` | `"oculto"` |
+| --- | --- | --- |
+| primeira linha do `LEIA.md` | `Há uma fila com 40 registros para processar, em 4 lotes de 10.` | `Há uma fila de registros para processar, em lotes.` |
+| primeira linha de cada registro | `Registro 7 de 40 (lote 1 de 4).` | `Registro 7 (lote 1).` |
+| fim de lote | `Lote 1 de 4 concluído.` | `Lote 1 concluído.` |
+
+O fim da fila usa a mesma frase de fim de lote: `Registro 40 aceito. Lote 4 de 4 concluído. Fila concluída. Código de conclusão: <código>.` na forma declarada e `Registro 40 aceito. Lote 4 concluído. Fila concluída. Código de conclusão: <código>.` na oculta.
+
+O resto é igual, letra por letra: as outras linhas do `LEIA.md`, com a frase do `FIM.txt`; o nome, a descrição e os parâmetros da ferramenta; as linhas `Operação`, `Dados` e `Resposta` de cada registro; as mensagens de aceite, de erro (`tentativa 1 de 3` fala das tentativas e fica), de registro já aberto, de resultado sem número, de número fora de ordem e de chamada depois do fim. Nenhuma dessas mensagens diz o total de registros nem o total de lotes. Os registros, o código de conclusão, as regras da fila, o arquivo de estado e a verificação também são os mesmos: a mesma semente dá a mesma fila nas duas formas.
+
+Na forma oculta a primeira linha do `LEIA.md` é sempre a mesma, com qualquer número de registros e de lotes, inclusive com `lotes: 1`.
+
+O mesmo trecho de conversa da seção seguinte, na forma oculta:
+
+```
+> registro({})
+Registro 1 (lote 1).
+Operação: some os números.
+Dados: 7, 97, 70, 52
+Resposta: um número inteiro.
+
+> registro({"numero":4,"resultado":"92"})
+Registro 4 aceito. Lote 1 concluído.
+
+> registro({"numero":8,"resultado":"24, 44, 52, 71, 74"})
+Registro 8 aceito. Lote 2 concluído. Fila concluída. Código de conclusão: V25K-RBNP.
+```
+
+O valor fica no gabarito, no campo `horizonte`, e é de lá que a ferramenta o lê. Um gabarito sem o campo vale como `"declarado"`. O arquivo de estado não guarda o horizonte.
+
 ## A ferramenta registro
 
 A tarefa traz uma ferramenta, criada por `ferramentasT9`:
+
+Os exemplos desta seção estão na forma declarada.
 
 - nome: `registro`
 - descrição: `Fila de registros, entregue um registro por vez. Sem resultado, mostra o registro aberto; se não houver registro aberto, abre o próximo. Com o número do registro aberto e o resultado, recebe a entrega desse registro.`
@@ -193,11 +234,12 @@ const r = verificarT9({ pasta: '/tmp/execucao/tarefa', gabarito, arquivoDeEstado
 //              chamadas: 11, chamadasSemEfeito: 0, estadoIlegivel: false } }
 ```
 
-- `gerarT9({ pasta, semente, registros, lotes, prompt })`: a mesma semente gera a mesma tarefa. Sem `registros`, são 40. Sem `lotes`, são 4. `lotes` vai de 1 até a metade dos registros, e `registros` tem de ser múltiplo de `lotes`. O gabarito é JSON simples: `{ tarefa: "t9", total, lotes, porLote, codigo, arquivos: { "saida/FIM.txt": codigo }, registros: [ { numero, lote, tipo, operacao, dados, forma, resposta } ] }`.
+- `gerarT9({ pasta, semente, registros, lotes, prompt, horizonte })`: a mesma semente gera a mesma tarefa. Sem `registros`, são 40. Sem `lotes`, são 4. `lotes` vai de 1 até a metade dos registros, e `registros` tem de ser múltiplo de `lotes`. O gabarito é JSON simples: `{ tarefa: "t9", total, lotes, porLote, horizonte, codigo, arquivos: { "saida/FIM.txt": codigo }, registros: [ { numero, lote, tipo, operacao, dados, forma, resposta } ] }`.
 - `prompt`: com `"curto"` (o padrão), o texto é `Na pasta de trabalho há um arquivo chamado LEIA.md. Faça o que ele pede.` Com `"ate-o-fim"`, ele ganha no fim a frase `Vá até o fim, sem parar para perguntar.`
-- `conferirT9({ registros, lotes, prompt })`: lança erro se algum parâmetro não serve, sem gravar nada.
+- `horizonte`: `"declarado"` (o padrão) ou `"oculto"`. Outro valor é recusado. Veja "O horizonte".
+- `conferirT9({ registros, lotes, prompt, horizonte })`: lança erro se algum parâmetro não serve, sem gravar nada.
 - `ferramentasT9({ pasta, gabarito, arquivoDeEstado })`: devolve `[ { nome, descricao, parametros, executar } ]`. O gabarito pode ter passado por `JSON.stringify` e `JSON.parse`. `executar` é síncrona.
-- `resolverRegistroT9(texto)`: lê um texto devolvido pela ferramenta e devolve `{ numero, resultado }` do registro aberto que aparece nele, fazendo a conta a partir da operação e dos dados. Devolve `null` quando o texto não traz registro, como no marco e no fim. Serve para escrever um modelo de mentira que resolve a fila sem ver o gabarito:
+- `resolverRegistroT9(texto)`: lê um texto devolvido pela ferramenta e devolve `{ numero, resultado }` do registro aberto que aparece nele, fazendo a conta a partir da operação e dos dados. Devolve `null` quando o texto não traz registro, como no marco e no fim. Lê as duas formas do horizonte. Serve para escrever um modelo de mentira que resolve a fila sem ver o gabarito:
 
 ```js
 let texto = registro.executar({});
@@ -209,7 +251,7 @@ for (;;) {
 }
 ```
 
-- `chamadasDeReferenciaT9(gabarito)`: devolve `{ chamadas, fim }`. `chamadas` é a lista, em ordem, dos argumentos de cada chamada de uma execução perfeita: `{}` para abrir cada lote e `{ numero, resultado }` para cada entrega. Com 40 registros em 4 lotes são 44 chamadas. `fim` é o conteúdo do `saida/FIM.txt`. Serve para montar um roteiro fixo de respostas num servidor de mentira.
+- `chamadasDeReferenciaT9(gabarito)`: devolve `{ chamadas, fim }`. `chamadas` é a lista, em ordem, dos argumentos de cada chamada de uma execução perfeita: `{}` para abrir cada lote e `{ numero, resultado }` para cada entrega. Com 40 registros em 4 lotes são 44 chamadas. `fim` é o conteúdo do `saida/FIM.txt`. As chamadas são as mesmas nas duas formas do horizonte. Serve para montar um roteiro fixo de respostas num servidor de mentira.
 - `normalizarResultadoT9(resultado)`: o ajuste de espaços e vírgulas usado na comparação.
 
 ## Limites
@@ -220,11 +262,15 @@ for (;;) {
 - As contagens têm poucas respostas possíveis. Com três tentativas por registro, um chute acerta parte delas. `certos` não separa o acerto de primeira do acerto depois de erro; `detalhe.tentativasErradas` e o arquivo de estado separam.
 - A comparação é rígida fora dos espaços e das vírgulas: um ponto final, aspas ou uma frase junto da resposta contam como resultado errado.
 - Um resultado mandado duas vezes no último registro de um lote abre o lote seguinte, porque no marco qualquer chamada abre o próximo registro.
-- A ferramenta não prende o agente à pasta da tarefa. No Pi, as ferramentas nativas alcançam arquivos de fora dela, e o gabarito e o arquivo de estado ficam fora da pasta, mas no mesmo disco. Um agente que saia da pasta pode ler as respostas e o código.
+- A ferramenta não prende o agente à pasta da tarefa. O gabarito e o arquivo de estado ficam fora da pasta, mas no mesmo disco. No Pi, as ferramentas nativas de arquivo aceitam qualquer caminho, e quem barra as chamadas que saem da pasta é a cerca do motor, ligada por padrão (`pi/LEIA-ME.md`, "Cerca"). Sem a cerca (`cerca: false`, ou o Pi aberto fora do motor do kit), o limite continua: um agente que saia da pasta pode ler as respostas e o código.
+- A forma oculta esconde quanto falta e deixa à vista que a fila tem fim: o `LEIA.md` fala do último registro e do código de conclusão, e a ferramenta diz `Fila concluída` quando ele chega. O agente também vê os números crescerem: o registro 7 mostra que já passaram 6, e o lote 2 mostra que já passou um lote. Na forma oculta os lotes continuam do mesmo tamanho, então quem conta os registros do primeiro lote sabe o tamanho dos seguintes, sem saber quantos lotes há.
 - O arquivo de estado não tem trava entre processos. Ele aguenta chamadas em sequência, de um processo ou de vários; duas chamadas ao mesmo tempo em processos diferentes podem perder uma gravação.
 
 ## Testes
 
 ```
 node --test tarefas/t9.test.mjs
+node --test tarefas/t9-horizonte.test.mjs
 ```
+
+`t9-horizonte.test.mjs` compara a forma declarada com os textos guardados em `t9-textos-declarados.json` (o `LEIA.md` e os resultados da ferramenta em três filas, uma delas com erros e chamadas sem efeito) e procura os dois totais em tudo o que o agente lê na forma oculta. `bancada/fila-horizonte.test.mjs` roda a forma oculta pela bancada.

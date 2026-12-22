@@ -1,11 +1,12 @@
 // A opção `tarefa` e a opção `extensoesSemFerramenta` do motor, sem o Pi: os argumentos e o ambiente que o
-// motor monta, vistos por um programa de mentira no lugar do Pi.
+// motor monta, vistos por um programa de mentira no lugar do Pi. A cerca fica ligada, como é o padrão do motor:
+// a extensão dela vem sempre por último e as duas variáveis KIT_CERCA_ vêm sempre junto.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { criarMotor, escolherFerramentas, montarArgumentos, montarAmbiente, EXTENSAO_TAREFA, EXTENSAO_RETOMADA, FERRAMENTAS_PADRAO, FERRAMENTAS_COM_EXTENSOES } from '../motor.mjs';
+import { criarMotor, escolherFerramentas, montarArgumentos, montarAmbiente, EXTENSAO_TAREFA, EXTENSAO_RETOMADA, EXTENSAO_CERCA, FERRAMENTAS_PADRAO, FERRAMENTAS_COM_EXTENSOES } from '../motor.mjs';
 import { variaveisDaTarefa } from './ligar.mjs';
 import { gerarT2 } from '../../tarefas/t2.mjs';
 
@@ -63,6 +64,9 @@ async function relatar(opcoes) {
   }
 }
 
+// As variáveis da cerca que o motor passa: a pasta da tarefa e o registro dentro da pasta de registro dele.
+const daCerca = (motor, pastaTarefa) => ({ KIT_CERCA_PASTA: path.resolve(pastaTarefa), KIT_CERCA_REGISTRO: path.join(motor.pastaRegistro, 'cerca.jsonl') });
+
 const LIMPA = FERRAMENTAS_PADRAO.join(',');
 const COM_EXTENSOES = FERRAMENTAS_COM_EXTENSOES.join(',');
 
@@ -110,15 +114,16 @@ test('tarefa: o motor carrega a extensão, passa as variáveis KIT_TAREFA_ e põ
   process.env.KIT_TAREFA_REGISTRO = path.join(a.raiz, 'de-fora.jsonl');
   try {
     const sem = await relatar(a.base());
-    assert.deepEqual([sem.ferramentas, sem.extensoes, sem.kit], [LIMPA, [], {}]);
+    assert.deepEqual([sem.ferramentas, sem.extensoes, sem.kit], [LIMPA, [EXTENSAO_CERCA], daCerca(sem.motor, a.pastaTarefa)]);
     assert.deepEqual([sem.motor.ferramentasDaTarefa, sem.motor.arquivoDasFerramentasDaTarefa], [[], null]);
 
     const com = await relatar({ ...a.base(), tarefa: a.tarefa });
     assert.equal(com.ferramentas, 'read,write,edit,ls,grep,find,rodar_testes');
-    assert.deepEqual(com.extensoes, [EXTENSAO_TAREFA]);
+    assert.deepEqual(com.extensoes, [EXTENSAO_TAREFA, EXTENSAO_CERCA]);
     assert.deepEqual(com.kit, {
       KIT_TAREFA_NOME: 't2', KIT_TAREFA_PASTA: path.resolve(a.pastaTarefa), KIT_TAREFA_GABARITO: a.tarefa.gabarito,
       KIT_TAREFA_ESTADO: a.tarefa.estado, KIT_TAREFA_REGISTRO: a.tarefa.registro,
+      ...daCerca(com.motor, a.pastaTarefa),
     });
     assert.deepEqual([com.motor.ferramentasDaTarefa, com.motor.arquivoDasFerramentasDaTarefa], [['rodar_testes'], a.tarefa.registro]);
     // Fora --tools e -e, os argumentos são os do Pi limpo (as pastas do perfil mudam de um motor para outro).
@@ -144,13 +149,14 @@ test('tarefa junto de outras extensões e da retomada: a forma das extensões va
   const a = preparar();
   const carregado = await relatar({ ...a.base(), tarefa: a.tarefa, extensoes: [a.extensao] });
   assert.equal(carregado.ferramentas, COM_EXTENSOES);
-  assert.deepEqual(carregado.extensoes, [a.extensao, EXTENSAO_TAREFA]);
+  assert.deepEqual(carregado.extensoes, [a.extensao, EXTENSAO_TAREFA, EXTENSAO_CERCA]);
   assert.equal(carregado.kit.KIT_TAREFA_NOME, 't2');
 
   const comRetomada = await relatar({ ...a.base(), tarefa: a.tarefa, retomada: { modo: 'obrigar' } });
   assert.equal(comRetomada.ferramentas, 'read,write,edit,ls,grep,find,rodar_testes');
-  assert.deepEqual(comRetomada.extensoes, [EXTENSAO_TAREFA, EXTENSAO_RETOMADA]);
+  assert.deepEqual(comRetomada.extensoes, [EXTENSAO_TAREFA, EXTENSAO_RETOMADA, EXTENSAO_CERCA]);
   assert.deepEqual(Object.keys(comRetomada.kit).sort(), [
+    'KIT_CERCA_PASTA', 'KIT_CERCA_REGISTRO',
     'KIT_RETOMADA_GATILHO', 'KIT_RETOMADA_MODO', 'KIT_RETOMADA_REGISTRO', 'KIT_RETOMADA_TENTATIVAS',
     'KIT_TAREFA_ESTADO', 'KIT_TAREFA_GABARITO', 'KIT_TAREFA_NOME', 'KIT_TAREFA_PASTA', 'KIT_TAREFA_REGISTRO',
   ]);
@@ -164,7 +170,7 @@ test('tarefa sem ferramentas: nada muda nos argumentos nem no ambiente; tarefa q
   const limpo = await relatar(a.base());
   for (const tarefa of [a.tarefa, { ...a.tarefa, nome: 't1' }]) {
     const r = await relatar({ ...a.base(), tarefa });
-    assert.deepEqual([r.ferramentas, r.extensoes, r.kit], [LIMPA, [], {}]);
+    assert.deepEqual([r.ferramentas, r.extensoes, r.kit], [LIMPA, [EXTENSAO_CERCA], daCerca(r.motor, a.pastaTarefa)]);
     assert.deepEqual(r.motor.ferramentasDaTarefa, []);
     assert.equal(r.args.length, limpo.args.length);
   }
@@ -179,29 +185,29 @@ test('extensoesSemFerramenta: entram com -e e não mudam a lista de --tools, soz
   const limpo = await relatar(a.base());
   const so = await relatar({ ...a.base(), extensoesSemFerramenta: [a.muda, a.outraMuda] });
   assert.equal(so.ferramentas, LIMPA);
-  assert.deepEqual(so.extensoes, [a.muda, a.outraMuda]);
-  assert.deepEqual(so.kit, {});
-  // Fora os dois -e, os argumentos são os do Pi limpo.
+  assert.deepEqual(so.extensoes, [a.muda, a.outraMuda, EXTENSAO_CERCA]);
+  assert.deepEqual(so.kit, daCerca(so.motor, a.pastaTarefa));
+  // Fora os -e, os argumentos são os do Pi limpo.
   const neutro = (args, registro) => args.filter((x, i) => x !== '-e' && args[i - 1] !== '-e').map((x) => x.split(registro).join('<registro>'));
   assert.deepEqual(neutro(so.args, so.motor.pastaRegistro), neutro(limpo.args, limpo.motor.pastaRegistro));
 
   // Lista vazia e opção ausente dão os mesmos argumentos.
   const vazia = await relatar({ ...a.base(), extensoesSemFerramenta: [] });
   assert.deepEqual(neutro(vazia.args, vazia.motor.pastaRegistro), neutro(limpo.args, limpo.motor.pastaRegistro));
-  assert.deepEqual(vazia.extensoes, []);
+  assert.deepEqual(vazia.extensoes, [EXTENSAO_CERCA]);
 
-  // Com a tarefa: a lista do Pi limpo mais o nome da tarefa. Com a retomada: a retomada vai por último.
+  // Com a tarefa: a lista do Pi limpo mais o nome da tarefa. Com a retomada: ela vai depois da tarefa, e a cerca por último.
   const comTarefa = await relatar({ ...a.base(), extensoesSemFerramenta: [a.muda], tarefa: a.tarefa });
   assert.equal(comTarefa.ferramentas, 'read,write,edit,ls,grep,find,rodar_testes');
-  assert.deepEqual(comTarefa.extensoes, [a.muda, EXTENSAO_TAREFA]);
+  assert.deepEqual(comTarefa.extensoes, [a.muda, EXTENSAO_TAREFA, EXTENSAO_CERCA]);
   const comTudo = await relatar({ ...a.base(), extensoesSemFerramenta: [a.muda], tarefa: a.tarefa, retomada: {} });
   assert.equal(comTudo.ferramentas, 'read,write,edit,ls,grep,find,rodar_testes');
-  assert.deepEqual(comTudo.extensoes, [a.muda, EXTENSAO_TAREFA, EXTENSAO_RETOMADA]);
+  assert.deepEqual(comTudo.extensoes, [a.muda, EXTENSAO_TAREFA, EXTENSAO_RETOMADA, EXTENSAO_CERCA]);
 
   // Com uma extensão que registra ferramenta em `extensoes`, quem decide é ela, e as sem ferramenta vão depois.
   const misto = await relatar({ ...a.base(), extensoes: [a.extensao], extensoesSemFerramenta: [a.muda] });
   assert.equal(misto.ferramentas, COM_EXTENSOES);
-  assert.deepEqual(misto.extensoes, [a.extensao, a.muda]);
+  assert.deepEqual(misto.extensoes, [a.extensao, a.muda, EXTENSAO_CERCA]);
   // A opção `ferramentas` continua valendo por cima.
   const comLista = await relatar({ ...a.base(), extensoesSemFerramenta: [a.muda], ferramentas: ['read'] });
   assert.equal(comLista.ferramentas, 'read');

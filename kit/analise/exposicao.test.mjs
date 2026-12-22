@@ -217,6 +217,19 @@ test('caminhoNaTarefa: relativo à pasta da tarefa, ou fora da pasta', (t) => {
   for (const fora of ['../outra/saida/x.txt', 'saida/../../x.txt', '/etc/passwd', 'C:/outro/lugar/saida/x.txt', 'C:\\outro\\saida\\x.txt', '~/saida/x.txt', `${barras(path.join(pastas.fixoResponses, 'tarefa'))}/saida/x.txt`]) {
     assert.equal(caminhoNaTarefa(fora, pasta), '(fora da pasta)', fora);
   }
+  // A própria pasta da tarefa conta como dentro, por caminho relativo e por caminho absoluto, com e sem barra no fim.
+  for (const aPropria of ['.', tarefa, `${tarefa}${path.sep}`, barras(tarefa), `${barras(tarefa)}/`, barras(tarefa).toUpperCase(), `${barras(tarefa)}/saida/..`]) {
+    assert.equal(caminhoNaTarefa(aPropria, pasta), '.', aPropria);
+  }
+  const unidade = /^([A-Za-z]):\/(.*)$/.exec(barras(tarefa));
+  if (unidade) {
+    assert.equal(caminhoNaTarefa(`/${unidade[1].toLowerCase()}/${unidade[2]}`, pasta), '.');
+    assert.equal(caminhoNaTarefa(`/${unidade[1].toLowerCase()}/${unidade[2]}/saida/passo-01.txt`, pasta), 'saida/passo-01.txt');
+  }
+  // A pasta da execução e uma vizinha com o mesmo começo no nome continuam fora.
+  for (const fora of [pasta, barras(pasta), `${barras(tarefa)}-vizinha`, `${barras(tarefa)}-vizinha/x.txt`, `${barras(tarefa)}/..`]) {
+    assert.equal(caminhoNaTarefa(fora, pasta), '(fora da pasta)', fora);
+  }
   for (const vazio of [undefined, null, '', '  ', 7]) assert.equal(caminhoNaTarefa(vazio, pasta), '(sem caminho)');
 
   // A execução mudou de lugar depois de gravada: o caminho antigo ainda é reconhecido pelo nome dela.
