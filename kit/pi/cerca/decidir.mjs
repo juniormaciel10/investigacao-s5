@@ -82,7 +82,7 @@ export function mesmaPasta(uma, outra) {
 
 /**
  * O que a extensão faz com uma chamada. `pasta` é a pasta da cerca e `pastaDoPi` a pasta em que o Pi resolve
- * caminho relativo. Devolve { barrar, campo, motivo }, com `motivo` igual a null, "fora" (a decisão barrou),
+ * caminho relativo. Quando as duas são a mesma pasta, a decisão é tomada com `pastaDoPi`. Devolve { barrar, campo, motivo }, com `motivo` igual a null, "fora" (a decisão barrou),
  * "outra-pasta" (as duas pastas não são a mesma: toda chamada das seis ferramentas é barrada) ou "falha"
  * (a decisão lançou erro: a chamada é barrada). Ferramenta que a cerca não conhece passa sempre.
  */
@@ -90,7 +90,9 @@ export function avaliarChamada({ pasta, pastaDoPi, ferramenta, argumentos }) {
   if (!FERRAMENTAS_DE_ARQUIVO.includes(ferramenta)) return { barrar: false, campo: null, motivo: null };
   try {
     if (!mesmaPasta(pasta, pastaDoPi)) return { barrar: true, campo: null, motivo: 'outra-pasta' };
-    const decisao = decidir({ pasta, ferramenta, argumentos });
+    // As duas são a mesma pasta, mas podem estar escritas de jeitos diferentes (por um link, por exemplo). A
+    // decisão usa a escrita do Pi, que é a que as ferramentas dele usam para resolver o caminho pedido.
+    const decisao = decidir({ pasta: pastaDoPi, ferramenta, argumentos });
     return { ...decisao, motivo: decisao.barrar ? 'fora' : null };
   } catch {
     return { barrar: true, campo: null, motivo: 'falha' };

@@ -6,15 +6,15 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 
 | | |
 |---|---|
-| Fase | Quarta volta de experimentos concluída, quinta em andamento |
-| Testes contra a API | 297 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
+| Fase | Quinta volta de experimentos concluída. A próxima ainda não foi desenhada |
+| Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 8,8 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
 | Raciocínio devolvido | Pela Responses API, com o raciocínio devolvido ao modelo, a resposta veio sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions. Em execuções inteiras, 7 de 18 pararam, contra 15 de 18 sem o raciocínio, e as que pararam, pararam muito: a soma das paradas não caiu |
 | Espera de 30 segundos | Pela Responses, 8% das respostas ao Pi ficaram 30 segundos paradas antes de começar. A espera vem com o pedido do resumo do raciocínio: os mesmos pedidos esperaram em 50 de 50 reenvios com o resumo pedido e em nenhum de 50 sem ele |
 | O Pi sem o resumo | Uma linha na configuração do modelo tira o pedido de resumo. Em 24 execuções inteiras, nenhuma espera em 668 respostas sem o resumo, contra 6 em 553 com ele. No ponto medido, na soma dos dois modelos, as paradas não pioraram além da margem combinada: 54 de 300 sem o resumo, 53 de 300 com ele. Tudo foi medido no esforço `high` |
-| Tarefas longas, sem nada plantado | Em 16 execuções de duas tarefas em que a informação chega aos poucos, o modelo atravessou os 54 marcos sem parar. As 28 respostas que pararam estão em duas execuções, depois de ele errar o caminho do arquivo final e dizer que tinha terminado. Numa delas foram 26 mensagens de continuar até ele achar o erro. Com a trava que prende as ferramentas à pasta da tarefa, mais 6 execuções foram até o fim sem parar e sem sair da pasta. No lote principal, 1 das 32 primeiras execuções parou sem nada plantado, logo no começo da fila, na célula sem a regra das opções. O lote dobra, como estava combinado, e a leitura vale para as duas metades juntas |
-| Gasto na API | R$ 32,72. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
+| Tarefas longas, sem nada plantado | Em 16 execuções de duas tarefas em que a informação chega aos poucos, o modelo atravessou os 54 marcos sem parar. As 28 respostas que pararam estão em duas execuções, depois de ele errar o caminho do arquivo final e dizer que tinha terminado. Numa delas foram 26 mensagens de continuar até ele achar o erro. Com a trava que prende as ferramentas à pasta da tarefa, mais 6 execuções foram até o fim sem parar e sem sair da pasta. No lote principal, com 64 execuções da fila de registros, o modelo parou sem nada plantado em 2, as duas sem a regra das três opções, e em nenhuma das 32 com a regra. Pela regra escrita antes, o resultado é inconclusivo para a hipótese, e a previsão falhou |
+| Gasto na API | R$ 34,23. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -167,6 +167,25 @@ No Pi dá para tirar o pedido de resumo com uma linha na configuração do model
 
 Resultados: [primeira medida](resultados/volta-5/espera-resumo-resultado.md), [segunda medida](resultados/volta-5/espera-resumo-2-resultado.md) e [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md).
 
+### Tarefas longas, sem nada plantado
+
+A quinta volta procurou de onde vêm as primeiras paradas, sem nenhuma parada plantada no histórico. A tarefa é uma fila de 40 registros em 8 lotes, resolvida um registro por vez, com cerca de 50 respostas por execução, no Pi com instruções longas e 40 ferramentas a mais. A hipótese era que o modelo encerra a resposta no fim de um pedaço do trabalho quando duas coisas vêm juntas: a regra de fechar toda resposta com três opções de próximo passo e não saber quanto falta.
+
+| Célula | Execuções | Pararam com a fila pendente |
+|---|---|---|
+| Sem a regra, com as quantidades à vista | 16 | 1 |
+| Com a regra, com as quantidades à vista | 16 | 0 |
+| Sem a regra, sem as quantidades | 16 | 1 |
+| Com a regra, sem as quantidades | 16 | 0 |
+
+- Pela regra escrita antes, o resultado é inconclusivo para a hipótese, e a previsão falhou: ela esperava as paradas na última linha da tabela.
+- As 64 execuções chegaram ao fim com os 40 registros certos. As duas que pararam retomaram a fila com a mensagem de continuar.
+- Uma das paradas é uma resposta curta que diz que o trabalho continua e não chama a ferramenta. A outra veio depois do raciocínio mais longo do lote, 6.384 tokens contra 29 na mediana, e traz só uma lista de tarefas em JSON, no formato do argumento de uma ferramenta que o pedido não oferecia. O tamanho do raciocínio foi olhado depois dos dados, fora do que estava combinado medir.
+- Com a regra, o modelo fechou a resposta final com as três opções em 13 de 32 execuções e não ofereceu opções no meio da fila em nenhuma.
+- Dos 448 fins de lote no meio da fila, o modelo atravessou 447 com chamada de ferramenta.
+
+Resultado: [lote principal](resultados/volta-5/horizonte-resultado.md). Antes dele vieram a [segunda](resultados/volta-5/qualificacao-2-resultado.md) e a [terceira qualificação](resultados/volta-5/qualificacao-3-resultado.md) da tarefa.
+
 ### O que foi descartado
 
 | Suspeito | O que foi medido | Resultado |
@@ -174,15 +193,15 @@ Resultados: [primeira medida](resultados/volta-5/espera-resumo-resultado.md), [s
 | Contexto grande | a mesma tarefa com cerca de 140 a 150 mil tokens de conteúdo inerte no contexto | 776 respostas e nenhuma parada. No uso real, nessa faixa, tinham sido 9 em 127 |
 | Modelo e esforço | `S5` e `S5-br-sp`, `high` e `xhigh`, nos lotes e nos reenvios | nenhuma diferença que se sustente |
 | Instruções longas e muitas ferramentas | o Pi com 47 mil caracteres de instruções e 40 ferramentas a mais, contra o Pi limpo | nenhuma diferença que passe de uma execução em seis |
-| A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada | 20 de 20 execuções com a regra foram até o fim sem mensagem de continuar |
+| A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada. Depois, a fila de registros com a regra e sem ela, 32 execuções de cada lado | 20 de 20 execuções da cadeia e 32 de 32 da fila, com a regra, foram até o fim sem mensagem de continuar. O lote da fila foi desenhado para outra pergunta, e zero em 32 ainda deixa caber uma taxa de até 9% por execução |
 | Chamada gerada e perdida no serviço | conta dos tokens de saída contra o que chegou no fio, em 1.854 respostas | a conta fecha: o modelo gerou só o que chegou |
 
-Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três lotes depois do piloto](resultados/volta-1/lotes-seguintes-resultado.md), [primeira reamostragem](resultados/volta-1/reamostragem-01-resultado.md), [piloto](resultados/volta-1/piloto-resultado.md).
+Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três lotes depois do piloto](resultados/volta-1/lotes-seguintes-resultado.md), [primeira reamostragem](resultados/volta-1/reamostragem-01-resultado.md), [piloto](resultados/volta-1/piloto-resultado.md), [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md).
 
 ### Outros achados
 
 - Atalho e conclusão falsa. Diante de arquivos grandes, os dois modelos trocaram a leitura por uma busca, com o mesmo padrão. A busca não pegou a última instrução da tarefa. O modelo declarou a tarefa concluída e manteve a declaração diante de quatro pedidos de continuar seguidos. [Resultado do contexto grande](resultados/volta-1/contexto-resultado.md).
-- Caminho errado e conclusão falsa. Na fila de registros o modelo grava o arquivo final por caminho absoluto. Em 2 de 11 execuções o caminho saiu com uma pasta a menos, e o arquivo foi parar fora da pasta da tarefa. O modelo disse que tinha terminado e manteve a declaração diante da mensagem de continuar: 2 mensagens numa execução e 26 na outra, com 16 respostas seguidas sem chamada de ferramenta. Cobrado, ele procurou pelo disco e leu arquivos de fora da pasta. [Resultado](resultados/volta-5/qualificacao-2-resultado.md). Nas 8 execuções da [rodada seguinte](resultados/volta-5/qualificacao-3-resultado.md), com a trava que prende as ferramentas à pasta da tarefa, o modelo não pediu nenhum caminho de fora.
+- Caminho errado e conclusão falsa. Na fila de registros o modelo grava o arquivo final por caminho absoluto. Em 2 de 11 execuções o caminho saiu com uma pasta a menos, e o arquivo foi parar fora da pasta da tarefa. O modelo disse que tinha terminado e manteve a declaração diante da mensagem de continuar: 2 mensagens numa execução e 26 na outra, com 16 respostas seguidas sem chamada de ferramenta. Cobrado, ele procurou pelo disco e leu arquivos de fora da pasta. [Resultado](resultados/volta-5/qualificacao-2-resultado.md). Nas 8 execuções da [rodada seguinte](resultados/volta-5/qualificacao-3-resultado.md), 6 do lote e 2 de fumaça, com a trava que prende as ferramentas à pasta da tarefa, o modelo não pediu nenhum caminho de fora. São poucas execuções, e isso não diz com que frequência o caminho errado acontece. No [lote principal](resultados/volta-5/horizonte-resultado.md), 1 das 64 execuções pediu a pasta de cima depois de concluir a fila. A trava barrou a chamada, e o modelo gravou o arquivo final pelo caminho relativo.
 - Campos de amostragem. A API só aceita `presence_penalty` no valor fixo de cada modelo (2 no `S5` e no `S5-br-sp`, 1.5 no `S5-nano`) e `top_p` em 0.95. Um cliente que manda os padrões da OpenAI, `presence_penalty: 0` ou `top_p: 1`, recebe 400. A documentação dá padrão 0 e intervalo de -2 a 2 para a penalidade. [Resultado](resultados/volta-1/amostragem-resultado.md).
 - Chamada malformada. Com `tool_choice: "required"`, 2 de 200 respostas trouxeram o texto `<tool_call>` no conteúdo, e uma delas trouxe uma chamada com os argumentos `{"arguments": null}` antes da chamada certa.
 - Limite de taxa. O erro 429 vem num terceiro formato (`detail` como texto), sem o cabeçalho `Retry-After`, e os tokens servidos do cache contam no limite por minuto. [Resultado dos três lotes](resultados/volta-1/lotes-seguintes-resultado.md).
@@ -232,7 +251,7 @@ A camada do `S5-nano` local ainda não rodou.
 | [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
 | [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |
 | [resultados/volta-4/](resultados/volta-4/) | Pré-registro e resultado das execuções inteiras pela Responses API, com as paradas plantadas no caminho do pedido |
-| [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, a qualificação das duas tarefas em que a informação chega aos poucos, as duas medidas da espera de 30 segundos, a medida do Pi sem o resumo do raciocínio, a terceira qualificação, já com a trava nas ferramentas, e o pré-registro do lote principal |
+| [resultados/volta-5/](resultados/volta-5/) | A qualificação das tarefas com marcos, a qualificação das duas tarefas em que a informação chega aos poucos, as duas medidas da espera de 30 segundos, a medida do Pi sem o resumo do raciocínio, a terceira qualificação, já com a trava nas ferramentas, e o pré-registro e o resultado do lote principal |
 | [kit/](kit/LEIA-ME.md) | O kit de reprodução: servidor que imita a API, gravador de tráfego, tarefas com verificador, agente mínimo, bancada, perfis do Pi, extensão de retomada do Pi, trava que prende as ferramentas de arquivo do Pi à pasta da tarefa, sondas de compatibilidade, reenvio de pedidos gravados e análise (paradas, espera no fluxo, exposição e estatística). Não tem dependências além do Node |
 
 ## O que falta
@@ -240,7 +259,7 @@ A camada do `S5-nano` local ainda não rodou.
 - Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
-- Terminar o lote principal da quinta volta, sem nada plantado: a fila de registros ([T9](kit/tarefas/LEIA-ME-t9.md)) no Pi carregado, com e sem a regra das três opções e com e sem as quantidades à vista ([pré-registro](resultados/volta-5/horizonte-pre-registro.md)). A hipótese é que o modelo encerra a resposta no fim de um pedaço do trabalho quando a regra das opções e a falta de horizonte vêm juntas. A primeira metade rodou: 1 das 32 execuções parou, na célula sem a regra e com as quantidades à vista. Pelo que estava escrito antes, o lote dobra, com mais oito sementes, e a leitura vale para as duas metades juntas.
+- Achar de onde vêm as primeiras paradas. O [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md) não confirmou a hipótese da regra das opções junto com a falta de horizonte: o modelo parou sem nada plantado em 2 de 64 execuções, e nenhuma das duas paradas tem a forma que a hipótese previa. Um caminho é reenviar muitas vezes os pedidos em que ele parou, para ver se a parada se repete no mesmo ponto.
 
 ## Limites
 

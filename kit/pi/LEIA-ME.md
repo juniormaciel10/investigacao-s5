@@ -332,6 +332,7 @@ Falha fechada:
 
 - Se a decisão lançar um erro, a chamada é barrada com o mesmo texto.
 - Se a pasta em que o Pi resolve caminho relativo não for a pasta de `KIT_CERCA_PASTA`, toda chamada das seis ferramentas é barrada, e a extensão escreve uma linha na saída de erro dizendo que a cerca só vale para a pasta em que o Pi foi aberto. O motor abre o Pi na pasta da tarefa, então isso não acontece por ele.
+- Se as duas são a mesma pasta escrita de dois jeitos (por um link, por exemplo), a decisão usa a escrita do Pi, que é a que as ferramentas dele usam para resolver o caminho pedido. Um caminho absoluto escrito do outro jeito é barrado.
 - Falha ao gravar o registro não libera a chamada e não interrompe o agente.
 
 O que a extensão não faz: não registra ferramenta, não muda o prompt de sistema e não acrescenta mensagem à conversa. Com ela carregada pelo motor, o primeiro pedido sai com as mesmas ferramentas e o mesmo texto de sistema de uma execução sem ela.
@@ -445,7 +446,7 @@ node --test --test-concurrency=1 pi
 | `tarefa/ligar.test.mjs` | a leitura das variáveis `KIT_TAREFA_*`, os nomes das ferramentas e as definições que a extensão registra, com a execução de verdade da `rodar_testes` |
 | `tarefa/motor.test.mjs` | as opções `tarefa` e `extensoesSemFerramenta`: os argumentos e o ambiente que o motor monta, com um programa de mentira no lugar do Pi |
 | `tarefa/integracao.test.mjs` | as ferramentas da tarefa no Pi de verdade, lidas no tráfego gravado: a ordem das ferramentas no pedido, a saída do teste como resultado, duas chamadas em ordem, o erro da ferramenta, o estado de uma mensagem para a outra e o perfil carregado |
-| `cerca/decidir.test.mjs` | a decisão da cerca: as seis ferramentas, cada campo, os padrões de nomes de arquivo, a falha fechada e a coerência com a conta de chamadas fora da pasta da bancada |
+| `cerca/decidir.test.mjs` | a decisão da cerca: as seis ferramentas, cada campo, os padrões de nomes de arquivo, a falha fechada, a decisão pela escrita do Pi quando a pasta tem dois nomes e a coerência com a conta de chamadas fora da pasta da bancada |
 | `cerca/extensao.test.mjs` | a extensão carregada pelo próprio Node, com um objeto de mentira no lugar do Pi: o que ela registra, a resposta a cada chamada, o registro e a falha fechada. Pulado num Node que não carrega arquivo `.ts` |
 | `cerca/motor.test.mjs` | a opção `cerca`: os argumentos e o ambiente que o motor monta com ela ligada e desligada, sozinha e junto das outras opções, com um programa de mentira no lugar do Pi |
 | `cerca/integracao.test.mjs` | a cerca no Pi de verdade, lida no tráfego gravado: as chamadas de fora barradas com o texto fixo, o arquivo de fora intacto e fora dos pedidos, as chamadas de dentro com o mesmo resultado, o primeiro pedido igual com e sem a cerca, a leitura de fora passando com `cerca: false`, e o `read` por um nome que não existe e tem uma variante que leva para fora por um link, que passa sem a cerca e é barrado com ela |

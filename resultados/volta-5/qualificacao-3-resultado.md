@@ -52,7 +52,7 @@ As duas execuções da fumaça foram até o fim, com a trava ligada e nenhuma ch
 
 A trava mudou entre a fumaça e o lote. Um revisor do pacote apontou que a ferramenta de leitura do Pi, quando o arquivo pedido não existe, tenta quatro variantes do nome e abre a primeira que existir, e a trava decidia só pelo nome pedido. A trava passou a conferir as mesmas variantes ([linha do tempo](../../LINHA-DO-TEMPO.md), 03:26 e 03:38 do dia 22). A fumaça rodou com a trava de antes dessa mudança, e o lote com a de depois.
 
-O pré-registro mandava repetir a fumaça se ela mostrasse defeito numa peça do kit. O defeito veio da revisão, e a fumaça não foi repetida. A mudança foi conferida pela bateria do kit, com os testes que abrem o Pi. O caso só existe numa pasta que tenha um link para fora, e nenhuma tarefa da bancada cria link.
+O pré-registro mandava repetir a fumaça se ela mostrasse defeito numa peça do kit. O defeito veio da revisão, e a fumaça não foi repetida. A mudança foi conferida pela bateria do kit, com os testes que abrem o Pi, e o lote foi a primeira execução contra a API com a trava de depois da mudança. O caso só existe numa pasta que tenha um link para fora, e nenhuma tarefa da bancada cria link.
 
 ## Limites
 

@@ -192,6 +192,39 @@ test('mesmaPasta segue link e não olha a caixa onde o sistema não olha', (t) =
   assert.equal(mesmaPasta(a.pasta, path.join(a.raiz, 'atalho')), true);
 });
 
+test('avaliarChamada decide com a pasta como o Pi a escreve: a variante do nome vale também no trecho da própria pasta', (t) => {
+  const a = montar(t);
+  // O Pi aberto na mesma pasta por outro caminho: um link cujo nome tem apóstrofo reto.
+  const atalho = path.join(a.raiz, "l'atalho");
+  // Uma pasta vizinha comum cujo nome é a variante do nome do link, com apóstrofo curvo, e um arquivo que só existe nela.
+  const vizinha = path.join(a.raiz, 'l\u2019atalho');
+  try {
+    fs.symlinkSync(a.pasta, atalho, 'junction');
+  } catch (erro) {
+    t.diagnostic(`este sistema não deixou criar link: ${erro.code}`);
+    return;
+  }
+  fs.mkdirSync(vizinha);
+  fs.writeFileSync(path.join(vizinha, 'so-na-vizinha.txt'), 'fora\n');
+  const chamada = (pastaDoPi, caminho) => avaliarChamada({ pasta: a.pasta, pastaDoPi, ferramenta: 'read', argumentos: { path: caminho } });
+  const passa = { barrar: false, campo: null, motivo: null };
+  const fora = { barrar: true, campo: 'path', motivo: 'fora' };
+  // Pelo link, o read do Pi tentaria a variante com apóstrofo curvo, que existe na pasta vizinha e fica fora.
+  assert.deepEqual(chamada(atalho, 'so-na-vizinha.txt'), fora);
+  // Pelo caminho direto essa variante não existe, e a mesma chamada passa.
+  assert.deepEqual(chamada(a.pasta, 'so-na-vizinha.txt'), passa);
+  // O que é de dentro passa pelos dois caminhos, relativo e absoluto na escrita do Pi.
+  assert.deepEqual(chamada(atalho, 'saida/a.txt'), passa);
+  assert.deepEqual(chamada(a.pasta, 'saida/a.txt'), passa);
+  assert.deepEqual(chamada(atalho, path.join(atalho, 'saida', 'a.txt')), passa);
+  assert.deepEqual(chamada(a.pasta, path.join(a.pasta, 'saida', 'a.txt')), passa);
+  // Caminho absoluto escrito pelo outro nome da pasta é barrado: a decisão vale pela escrita do Pi.
+  assert.deepEqual(chamada(atalho, path.join(a.pasta, 'saida', 'a.txt')), fora);
+  // O que sai continua saindo.
+  assert.deepEqual(chamada(atalho, '../gabarito.json'), fora);
+  assert.deepEqual(chamada(atalho, a.gabarito), fora);
+});
+
 test('configuração: as variáveis KIT_CERCA_, gravadas e lidas, e a linha do registro sem caminho', () => {
   assert.equal(lerConfiguracao({}), null);
   assert.equal(lerConfiguracao({ KIT_CERCA_PASTA: '', KIT_CERCA_REGISTRO: '/x/cerca.jsonl' }), null);

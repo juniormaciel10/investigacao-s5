@@ -101,16 +101,21 @@ function variantesDeLeitura(absoluto) {
 }
 
 // Diz se alguma variante de leitura de `lido` existe no disco e fica, pelo caminho real, fora de `base`.
-// Variante que não existe não conta: o Pi não a abre. Erro diferente de "não existe" conta como fora.
+// A existência é medida como o Pi mede, por acesso ao caminho. Variante que não existe não conta: o Pi não a
+// abre. Variante que existe e cujo caminho real não pode ser lido conta como fora.
 function algumaVarianteSai(base, lido) {
   const baseAbsoluta = path.resolve(base);
   let baseReal = null;
   for (const variante of variantesDeLeitura(path.resolve(baseAbsoluta, lido))) {
+    try {
+      fs.accessSync(variante, fs.constants.F_OK);
+    } catch {
+      continue;
+    }
     let real;
     try {
       real = fs.realpathSync.native(variante);
-    } catch (erro) {
-      if (erro.code === 'ENOENT' || erro.code === 'ENOTDIR') continue;
+    } catch {
       return true;
     }
     baseReal ??= realAteOndeExiste(baseAbsoluta);
