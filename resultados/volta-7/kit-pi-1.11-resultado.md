@@ -119,3 +119,4 @@ Isso diz que o ajuste não muda o que foi medido na [segunda volta](../volta-2/r
 - O cenário 7 rodou só no Windows, com junção.
 - A regra da parada é feita de padrões de texto em português e em inglês. Ela foi conferida com frases escritas para os testes e com as paradas gravadas. Um dos 295 textos gravados está cortado em 2.000 caracteres, e a regra foi passada pelo texto cortado.
 - A seção do texto de sistema que nomeia o modelo não foi medida contra a API.
+- Atualização de 22 de dezembro, depois deste resultado. A seção foi conferida contra a API num ponto, por reenvio. Pela regra escrita antes, as taxas medidas com o Pi 1.8.0 não valem para o Pi 1.9.1 em diante sem nova medida: [resultado](texto-de-sistema-resultado.md).
