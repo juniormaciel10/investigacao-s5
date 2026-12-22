@@ -6,7 +6,7 @@ Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentr
 
 | | |
 |---|---|
-| Fase | Sexta volta concluída, com três medidas do mesmo pedido. A primeira deu um contraste que as outras duas não repetiram |
+| Fase | Sétima volta em andamento. O kit está sendo conferido com o Pi mais novo, contra o servidor falso, e a medida do Pi sem o resumo nos outros níveis de esforço tem o [pré-registro](resultados/volta-7/niveis-pre-registro.md) fechado. A sexta volta terminou com três medidas do mesmo pedido: a primeira deu um contraste que as outras duas não repetiram |
 | Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 11,9 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
@@ -238,7 +238,7 @@ Resultados: [primeira medida](resultados/volta-6/reenvio-resultado.md), [segunda
 | Modelo e esforço | `S5` e `S5-br-sp`, `high` e `xhigh`, nos lotes e nos reenvios | nenhuma diferença que se sustente |
 | Instruções longas e muitas ferramentas | o Pi com 47 mil caracteres de instruções e 40 ferramentas a mais, contra o Pi limpo | nenhuma diferença que passe de uma execução em seis |
 | A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada. Depois, a fila de registros com a regra e sem ela, 32 execuções de cada lado | 20 de 20 execuções da cadeia e 32 de 32 da fila, com a regra, foram até o fim sem mensagem de continuar. O lote da fila foi desenhado para outra pergunta, e zero em 32 ainda deixa caber, com 95% de confiança, uma taxa de até 9% por execução |
-| Chamada gerada e perdida no serviço | conta dos tokens de saída contra o que chegou no fio, em 1.854 respostas | a conta fecha: o modelo gerou só o que chegou |
+| Chamada gerada e perdida no serviço | conta dos tokens de saída contra o que chegou no fio, em 1.854 respostas | a conta fecha: os tokens de saída que o serviço informa são compatíveis com o que chegou no fio |
 
 Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três lotes depois do piloto](resultados/volta-1/lotes-seguintes-resultado.md), [primeira reamostragem](resultados/volta-1/reamostragem-01-resultado.md), [piloto](resultados/volta-1/piloto-resultado.md), [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md).
 
@@ -301,7 +301,8 @@ A camada do `S5-nano` local ainda não rodou.
 
 ## O que falta
 
-- Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`.
+- Medir contra a API o Pi sem o resumo nos outros níveis de raciocínio. O corpo do pedido por nível está conferido no kit, e as execuções foram só no esforço `high`. A sétima volta mede isso por reenvio, e o [pré-registro](resultados/volta-7/niveis-pre-registro.md) está fechado.
+- Conferir o kit com o Pi mais novo. Tudo foi provado com o Pi 1.8.0, e a versão 1.11.0 saiu em 21 de dezembro. A conferência está em curso, contra o servidor falso.
 - Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
 - Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
 - Achar de onde vêm as primeiras paradas. O [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md) não confirmou a hipótese da regra das opções junto com a falta de horizonte: o modelo parou sem nada plantado em 2 de 64 execuções, e nenhuma das duas primeiras paradas tem a forma que a hipótese previa. Reenviados 200 vezes cada um, os pedidos dessas duas paradas não pararam de novo ([primeira medida da sexta volta](resultados/volta-6/reenvio-resultado.md)).
