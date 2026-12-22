@@ -149,11 +149,21 @@ Pontos que valem para todas as execuções da variante:
 | R18 | o mesmo `samplingParamsByThinkingLevel`, no nível `minimal` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"minimal"}` | sim |
 | R19 | o mesmo `samplingParamsByThinkingLevel`, no nível `off` | sai `include`; `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"none"}` | sim |
 | R20 | o `samplingParams` da R13, no nível `minimal` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"high"}` | sim |
+| R21 | `samplingParamsByThinkingLevel` com `reasoning: { effort }` em `minimal`, `low`, `medium`, `high` e `xhigh`, no nível `low` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"low"}` | sim |
+| R22 | o `samplingParamsByThinkingLevel` da R21, no nível `medium` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"medium"}` | sim |
+| R23 | o `samplingParamsByThinkingLevel` da R21, no nível `xhigh` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"xhigh"}` | sim |
+| R24 | o `samplingParamsByThinkingLevel` da R17 (sem a entrada `xhigh`), no nível `xhigh` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"xhigh","summary":"auto"}` | sim |
+| R25a | nível `max`, com o `thinkingLevelMap` do perfil do kit (que vai até `xhigh`) | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"xhigh","summary":"auto"}` | sim |
+| R25b | o `samplingParamsByThinkingLevel` da R21 mais uma entrada `max`, no nível `max`, com o `thinkingLevelMap` do perfil do kit | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"xhigh"}` | sim |
+| R25c | `thinkingLevelMap` com a entrada `max: "max"`, no nível `max` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"max","summary":"auto"}` | sim |
+| R25d | o `thinkingLevelMap` da R25c e o `samplingParamsByThinkingLevel` da R25b, no nível `max` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"max"}` | sim |
+| R25e | o `thinkingLevelMap` da R25c e o `samplingParamsByThinkingLevel` da R21 (sem a entrada `max`), no nível `max` | `reasoning` passa de `{"effort":"high","summary":"auto"}` para `{"effort":"max","summary":"auto"}` | sim |
 
 ### O que nenhum campo `compat` desliga
 
 - A lista de campos `compat` da documentação do Pi não tem chave para `store: false`, `stream: true` nem `include`. Nas sondas, `include` só saiu com o nível `off` (R10).
-- `summary: "auto"` dentro de `reasoning` também não tem chave. A sonda R13 mostra um contorno: no nível `high`, o campo `samplingParams` do modelo troca o `reasoning` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi, e as sondas R17 a R19 fazem a troca por nível, com `samplingParamsByThinkingLevel`. A tabela mostra o que saiu em cada uma.
+- `summary: "auto"` dentro de `reasoning` também não tem chave. A sonda R13 mostra um contorno: no nível `high`, o campo `samplingParams` do modelo troca o `reasoning` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi. As sondas R17 a R19 e R21 a R23 fazem a troca por nível, com `samplingParamsByThinkingLevel`. A troca só acontece no nível que tem entrada no campo: num nível sem entrada, o Pi manda o `reasoning` de sempre, com `summary: "auto"` (R24, R25e). O campo não tira o `include` (R21 a R25e). A tabela mostra o que saiu em cada uma.
+- O Pi aceita o nível `max` na linha de comando, mas só o usa num modelo cujo `thinkingLevelMap` tenha a entrada `max`. O perfil do kit vai até `xhigh`. Com ele, pedir `max` dá o mesmo corpo que pedir `xhigh`, e a entrada do `samplingParamsByThinkingLevel` que vale é a de `xhigh` (R25a, R25b). Com `max: "max"` no `thinkingLevelMap`, sai `effort: "max"`, e a entrada que vale é a de `max` (R25c, R25d).
 - Nenhum dos valores testados de `sessionAffinityFormat` tira todos os cabeçalhos de sessão: `openai-nosession` tira `session-id` e deixa `x-client-request-id` (R4); `openrouter` troca os dois por `x-session-id` (R5).
 - Os cabeçalhos `x-stainless-*` e o `user-agent` apareceram em todas as sondas, com os mesmos nomes.
 
@@ -216,4 +226,4 @@ Terceiro pedido quando o servidor devolve raciocínio em texto (C14), mensagem a
 - O servidor falso aceita qualquer campo. Uma execução concluída aqui mostra que o Pi e o formato combinam, e mais nada.
 - Cada sonda rodou uma vez. O corpo que o Pi monta não depende de sorteio, então uma vez basta para ver os campos.
 - Só o primeiro e o terceiro pedidos foram olhados. Compactação, troca de modelo no meio da sessão e repetição depois de erro ficam fora.
-- Vale para a versão do Pi indicada no topo. Em outra versão, rode de novo.
+- Vale para a versão do Pi indicada no topo. Em outra versão, rode de novo. As sondas R21 a R25e foram repetidas com o Pi 1.11.0 e deram o mesmo resultado.

@@ -56,6 +56,32 @@ test('as sondas do levantamento tem identificadores unicos e comecam pela refere
   for (const s of SONDAS) assert.ok(['chat', 'responses'].includes(s.api));
 });
 
+test('as sondas R21 a R25e levam o nível, as entradas do campo por nível e o mapa de níveis esperados', () => {
+  const esperado = {
+    R21: ['low', 'minimal,low,medium,high,xhigh', false],
+    R22: ['medium', 'minimal,low,medium,high,xhigh', false],
+    R23: ['xhigh', 'minimal,low,medium,high,xhigh', false],
+    R24: ['xhigh', 'minimal,low,medium,high', false],
+    R25a: ['max', '', false],
+    R25b: ['max', 'minimal,low,medium,high,xhigh,max', false],
+    R25c: ['max', '', true],
+    R25d: ['max', 'minimal,low,medium,high,xhigh,max', true],
+    R25e: ['max', 'minimal,low,medium,high,xhigh', true],
+  };
+  const ids = SONDAS.map((s) => s.id);
+  assert.deepEqual(ids.slice(ids.indexOf('R20') + 1, ids.indexOf('C0')), Object.keys(esperado));
+  for (const [id, [nivel, entradas, comMax]] of Object.entries(esperado)) {
+    const item = SONDAS.find((s) => s.id === id);
+    const modelo = item.opcoesMotor.modelos?.[0] ?? {};
+    assert.equal(item.api, 'responses', id);
+    assert.equal(item.opcoesMotor.nivel, nivel, id);
+    assert.equal(Object.keys(modelo.samplingParamsByThinkingLevel ?? {}).join(','), entradas, id);
+    for (const [chave, valor] of Object.entries(modelo.samplingParamsByThinkingLevel ?? {})) assert.deepEqual(valor, { reasoning: { effort: chave } }, id);
+    assert.equal(modelo.thinkingLevelMap?.max, comMax ? 'max' : undefined, id);
+    assert.ok(Object.values(item.opcoesMotor.compat).every((valor) => valor === null), id);
+  }
+});
+
 test('montarLeiaMe lista campos e cabecalhos sem mostrar valor de segredo', () => {
   const pedido = (caminho, corpo, extra = {}) => ({ caminho, corpo, cabecalhos: { host: '127.0.0.1:4321', authorization: '<mascarado>', 'user-agent': 'pi/9.9.9 (teste)', 'content-length': '10', ...extra } });
   const id = '01a297b4-1e38-72b6-b1d0-d1942c971d0e';
@@ -95,6 +121,7 @@ test('capturas guardadas: quatro corpos com os campos esperados, sem caminho de 
   for (const corpo of [resp1, resp3]) assert.deepEqual(corpo.tools.map((t) => t.name), ['read', 'write', 'edit', 'ls', 'grep', 'find']);
 
   const leiaMe = fs.readFileSync(path.join(PASTA_CAPTURAS, 'LEIA-ME.md'), 'utf8');
+  for (const id of ['R21', 'R22', 'R23', 'R24', 'R25a', 'R25b', 'R25c', 'R25d', 'R25e']) assert.ok(leiaMe.includes(`| ${id} | `), id);
   for (const trecho of ['/v1/responses', 'Levantamento da variante `responses`', 'promptCacheKeyMode', 'supportsDeveloperRole', 'sessionAffinityFormat', 'x-client-request-id', 'Cabeçalhos enviados']) {
     assert.ok(leiaMe.includes(trecho), trecho);
   }

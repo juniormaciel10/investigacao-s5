@@ -2,11 +2,13 @@
 
 Os modelos S5 da Maritaca param no meio de tarefas longas quando trabalham dentro de um agente de código? Esta investigação mede isso no [Pi](https://github.com/earendil-works/pi), procura a causa, testa correções e registra os outros defeitos que aparecerem. O material é feito para a equipe da Maritaca e para quem usa os modelos dela em agentes: cada achado vem com um roteiro que qualquer pessoa consegue rodar. É um trabalho independente, sem vínculo com a Maritaca AI.
 
+Quem usa o Pi com a Maritaca e quer saber o que configurar hoje pode ir direto ao [guia do Pi com a Maritaca](GUIA-PI.md).
+
 ## Estado em 22 de dezembro de 2026
 
 | | |
 |---|---|
-| Fase | Sétima volta em andamento. O kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md), contra o servidor falso: os testes passam nas duas versões, e a conferência achou e consertou um furo na trava das ferramentas que só aparece na versão nova. A medida do Pi sem o resumo nos outros níveis de esforço fechou na [segunda rodada](resultados/volta-7/niveis-2-resultado.md): a recomendação de tirar o resumo passa a valer também em `minimal`, `low`, `medium` e `xhigh`. A [primeira rodada](resultados/volta-7/niveis-resultado.md) tinha parado no primeiro bloco, pela regra de gasto escrita antes, e ficou incompleta. A sexta volta terminou com três medidas do mesmo pedido: a primeira deu um contraste que as outras duas não repetiram |
+| Fase | Sétima volta em andamento. O [guia do Pi com a Maritaca](GUIA-PI.md) reúne os ajustes medidos até aqui. O kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md), contra o servidor falso: os testes passam nas duas versões, e a conferência achou e consertou um furo na trava das ferramentas que só aparece na versão nova. A medida do Pi sem o resumo nos outros níveis de esforço fechou na [segunda rodada](resultados/volta-7/niveis-2-resultado.md): a recomendação de tirar o resumo passa a valer também em `minimal`, `low`, `medium` e `xhigh`. A [primeira rodada](resultados/volta-7/niveis-resultado.md) tinha parado no primeiro bloco, pela regra de gasto escrita antes, e ficou incompleta. A sexta volta terminou com três medidas do mesmo pedido: a primeira deu um contraste que as outras duas não repetiram |
 | Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 13,5 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
@@ -167,7 +169,7 @@ No Pi dá para tirar o pedido de resumo com uma linha na configuração do model
 - As três condições escritas antes valeram, e a recomendação saiu: quem usa o Pi com a Maritaca pela Responses, no esforço `high`, pode tirar o pedido de resumo. O que se perde é o texto que o Pi mostra como pensamento do modelo. A linha da configuração e as ressalvas estão no resultado.
 - Sem o resumo, cada resposta chega cerca de meio segundo antes.
 - Nos outros níveis de esforço (`minimal`, `low`, `medium` e `xhigh`), a [segunda rodada da sétima volta](resultados/volta-7/niveis-2-resultado.md) fechou com 1.400 reenvios, todos com resposta válida. Na soma dos quatro níveis e dos dois modelos, a resposta veio sem chamada em 139 de 600 reenvios sem o resumo e em 141 de 600 com ele: não piora além da margem de 10 pontos. Nenhuma resposta sem o resumo esperou, em 700. Com o resumo, a espera veio em 27 de 600 respostas do ponto medido e em 100 de 100 reenvios dos cinco pedidos que já tinham esperado. Pela regra escrita antes, a recomendação vale nos quatro níveis. Em `minimal` e `low`, o teste da espera só passou nesses cinco pedidos, que são do `S5`. A leitura das paradas é a dos quatro níveis juntos, e um nível sozinho ainda admite uma piora de 8,6 a 15,2 pontos.
-- A linha da configuração precisa de uma entrada para cada nível. Conferido no corpo do pedido, com o Pi 1.8.0 e com o 1.11.0, contra o servidor falso: com a entrada do nível, o pedido sai sem o resumo em `low`, `medium` e `xhigh`, e um nível sem entrada continua pedindo o resumo.
+- A linha da configuração precisa de uma entrada para cada nível. Conferido no corpo do pedido, com o Pi 1.8.0 e com o 1.11.0, contra o servidor falso: com a entrada do nível, o pedido sai sem o resumo em `low`, `medium` e `xhigh`, e um nível sem entrada continua pedindo o resumo. São as sondas R21 a R24 do [levantamento do kit](kit/pi/capturas/LEIA-ME.md).
 - A primeira rodada dos outros níveis tinha parado no primeiro bloco, pela regra de gasto escrita antes, com 142 das 2.400 respostas, e ficou incompleta.
 
 Resultados: [primeira medida](resultados/volta-5/espera-resumo-resultado.md), [segunda medida](resultados/volta-5/espera-resumo-2-resultado.md), [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md) e, nos outros níveis, [a primeira rodada, incompleta](resultados/volta-7/niveis-resultado.md), o [pré-registro da segunda](resultados/volta-7/niveis-2-pre-registro.md) e o [resultado da segunda](resultados/volta-7/niveis-2-resultado.md).
@@ -296,6 +298,7 @@ A camada do `S5-nano` local ainda não rodou.
 |---|---|
 | [PLANO.md](PLANO.md) | Perguntas, hipóteses, método, orçamento, limites de conduta e o que mudou no debate do plano |
 | [LINHA-DO-TEMPO.md](LINHA-DO-TEMPO.md) | Cada passo, com data e hora |
+| [GUIA-PI.md](GUIA-PI.md) | Para quem usa o Pi com a Maritaca: o que configurar hoje, a medida que sustenta cada ajuste e o que cada um não garante |
 | [resultados/volta-1/](resultados/volta-1/) | Um pré-registro e um resultado por experimento: piloto, três lotes, primeira reamostragem, contexto grande, histórico semeado (cinco rodadas e uma correção), execuções inteiras com o prefixo semeado e campos de amostragem. E o resultado de compatibilidade da API e da integração com o Pi |
 | [resultados/volta-2/](resultados/volta-2/) | Pré-registro e resultado da retomada do lado do agente em execuções inteiras |
 | [resultados/volta-3/](resultados/volta-3/) | Pré-registro e resultado do raciocínio devolvido pela Responses API, por reenvio |

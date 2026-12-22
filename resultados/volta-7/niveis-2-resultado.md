@@ -31,7 +31,7 @@ No tráfego gravado, o `reasoning` de cada um dos 1.400 pedidos é o do desenho.
 
 Duas coisas sobre a agenda:
 
-- A fila da parte W partiu 1 minuto e 44 segundos depois das outras duas. Na primeira tentativa, o nosso roteiro da fila montou o nome dos blocos sem o zero à esquerda, não achou o primeiro bloco e saiu antes de qualquer pedido. O nome foi corrigido e a fila partiu. Os pedidos, a ordem e os blocos são os do pré-registro. A correção foi gravada no roteiro com as outras duas filas no ar. Os 40 blocos delas saíram na ordem e com os pedidos do pré-registro. Por causa da regravação, o passo de fecho dessas duas filas, que só registra o uso da conta e não reenvia nada, não rodou.
+- A fila da parte W partiu 1 minuto e 44 segundos depois das outras duas. Na primeira tentativa, o nosso roteiro da fila montou o nome dos blocos sem o zero à esquerda, não achou o primeiro bloco e saiu antes de qualquer pedido. O nome foi corrigido e a fila partiu. Os pedidos, a ordem e os blocos são os do pré-registro. A correção foi gravada no roteiro com as outras duas filas no ar. Os 40 blocos delas saíram na ordem e com os pedidos do pré-registro. O passo de fecho dessas duas filas, que só registra o uso da conta e não reenvia nada, não ficou registrado. A regravação do roteiro é a causa provável.
 - Cada bloco da parte W levou perto de 14 minutos, porque metade das respostas esperou 30 segundos. Os blocos 1 e 2 rodaram junto com a parte A. O bloco 3 começou 27 segundos antes de a parte A fechar, e daí em diante a parte W rodou sozinha. O pré-registro dizia que as três filas rodariam ao mesmo tempo. Isso valeu para a primeira metade da parte W.
 
 ## Parte A: as paradas
@@ -237,7 +237,7 @@ Para o esforço seguir o nível escolhido no Pi, o campo é o `samplingParamsByT
   | `xhigh` | com as cinco entradas | `{"effort":"xhigh"}` |
   | `xhigh` | sem a entrada `xhigh` | `{"effort":"xhigh","summary":"auto"}` |
 
-  Nas quatro, o `include` saiu igual ao da referência. Estas sondas ainda não estão no levantamento publicado do kit.
+  Nas quatro, o `include` saiu igual ao da referência. São as sondas R21 a R24 do levantamento do kit, que entraram nele depois deste resultado.
 - Onde foi medida. Pedidos gravados com o Pi 1.8.0, no esforço `high`, reenviados com o nível trocado: `S5` e `S5-br-sp`, num ponto da cadeia de 30 passos, e cinco pedidos do `S5`. Nenhuma execução inteira do Pi rodou nesses níveis contra a API.
 
 ## Limites

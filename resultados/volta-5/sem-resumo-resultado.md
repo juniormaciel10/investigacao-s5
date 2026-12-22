@@ -248,6 +248,7 @@ O pedido passa a sair com `reasoning` igual a `{ "effort": "high" }`, sem o camp
   ```
 
   Com ele o pedido sai sem o `summary` e com o esforço do nível, nos níveis `high` e `minimal`, e o nível `off` continua desligando o raciocínio (sondas R17 a R19). Isso foi conferido no corpo do pedido que o Pi manda, contra o servidor que imita a API. Contra a API de verdade, só a linha de cima foi medida, no esforço `high`. Um nível que não estiver na lista não ganha a troca: pela documentação do Pi 1.8.0, ele herda o padrão do modelo, e o pedido sai como antes, com o `summary`. Essa parte não foi sondada.
+- Atualização de 22 de dezembro. A lista acima não tem a entrada `xhigh`. Sondado depois: um nível sem entrada na lista continua saindo com o `summary`, e com esta lista o nível `xhigh` continua pedindo o resumo. A lista com as cinco entradas e a medida nos outros níveis estão no [resultado da sétima volta](../volta-7/niveis-2-resultado.md#a-recomendação).
 - Onde foi medida. Pi 1.8.0, `S5` e `S5-br-sp`, esforço `high`, a cadeia de 30 passos, no Windows.
 
 ## Limites

@@ -190,6 +190,11 @@ function sonda(id, api, descricao, extra = {}) {
 
 // O `reasoning` de cada nível sem o campo `summary`, para o campo samplingParamsByThinkingLevel do modelo.
 const RACIOCINIO_POR_NIVEL = Object.fromEntries(['minimal', 'low', 'medium', 'high'].map((nivel) => [nivel, { reasoning: { effort: nivel } }]));
+// O mesmo com a entrada `xhigh`, e com as entradas `xhigh` e `max`.
+const RACIOCINIO_ATE_XHIGH = { ...RACIOCINIO_POR_NIVEL, xhigh: { reasoning: { effort: 'xhigh' } } };
+const RACIOCINIO_ATE_MAX = { ...RACIOCINIO_ATE_XHIGH, max: { reasoning: { effort: 'max' } } };
+// O `thinkingLevelMap` que o perfil grava, mais a entrada `max`, que faz o Pi usar esse nível no modelo.
+const MAPA_COM_MAX = { off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' };
 
 // Cada sonda muda uma coisa só em relação à primeira da sua API, que roda sem nenhum campo compat.
 export const SONDAS = [
@@ -214,6 +219,15 @@ export const SONDAS = [
   sonda('R18', 'responses', 'o mesmo `samplingParamsByThinkingLevel`, no nível `minimal`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }], nivel: 'minimal' }),
   sonda('R19', 'responses', 'o mesmo `samplingParamsByThinkingLevel`, no nível `off`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }], nivel: 'off' }),
   sonda('R20', 'responses', 'o `samplingParams` da R13, no nível `minimal`', { modelos: [{ id: 'S5', samplingParams: { reasoning: { effort: 'high' } } }], nivel: 'minimal' }),
+  sonda('R21', 'responses', '`samplingParamsByThinkingLevel` com `reasoning: { effort }` em `minimal`, `low`, `medium`, `high` e `xhigh`, no nível `low`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_ATE_XHIGH }], nivel: 'low' }),
+  sonda('R22', 'responses', 'o `samplingParamsByThinkingLevel` da R21, no nível `medium`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_ATE_XHIGH }], nivel: 'medium' }),
+  sonda('R23', 'responses', 'o `samplingParamsByThinkingLevel` da R21, no nível `xhigh`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_ATE_XHIGH }], nivel: 'xhigh' }),
+  sonda('R24', 'responses', 'o `samplingParamsByThinkingLevel` da R17 (sem a entrada `xhigh`), no nível `xhigh`', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_POR_NIVEL }], nivel: 'xhigh' }),
+  sonda('R25a', 'responses', 'nível `max`, com o `thinkingLevelMap` do perfil do kit (que vai até `xhigh`)', { nivel: 'max' }),
+  sonda('R25b', 'responses', 'o `samplingParamsByThinkingLevel` da R21 mais uma entrada `max`, no nível `max`, com o `thinkingLevelMap` do perfil do kit', { modelos: [{ id: 'S5', samplingParamsByThinkingLevel: RACIOCINIO_ATE_MAX }], nivel: 'max' }),
+  sonda('R25c', 'responses', '`thinkingLevelMap` com a entrada `max: "max"`, no nível `max`', { modelos: [{ id: 'S5', thinkingLevelMap: MAPA_COM_MAX }], nivel: 'max' }),
+  sonda('R25d', 'responses', 'o `thinkingLevelMap` da R25c e o `samplingParamsByThinkingLevel` da R25b, no nível `max`', { modelos: [{ id: 'S5', thinkingLevelMap: MAPA_COM_MAX, samplingParamsByThinkingLevel: RACIOCINIO_ATE_MAX }], nivel: 'max' }),
+  sonda('R25e', 'responses', 'o `thinkingLevelMap` da R25c e o `samplingParamsByThinkingLevel` da R21 (sem a entrada `max`), no nível `max`', { modelos: [{ id: 'S5', thinkingLevelMap: MAPA_COM_MAX, samplingParamsByThinkingLevel: RACIOCINIO_ATE_XHIGH }], nivel: 'max' }),
   sonda('C0', 'chat', 'sem nenhum campo `compat` (referência)'),
   sonda('C1', 'chat', '`supportsStore: false`', { compat: { supportsStore: false } }),
   sonda('C2', 'chat', '`supportsStore: true`', { compat: { supportsStore: true } }),
@@ -480,7 +494,8 @@ ${tabela(['Sonda', 'Mudança', 'Diferença no primeiro pedido, contra a referên
 ### O que nenhum campo \`compat\` desliga
 
 - A lista de campos \`compat\` da documentação do Pi não tem chave para \`store: false\`, \`stream: true\` nem \`include\`. Nas sondas, \`include\` só saiu com o nível \`off\` (R10).
-- \`summary: "auto"\` dentro de \`reasoning\` também não tem chave. A sonda R13 mostra um contorno: no nível \`high\`, o campo \`samplingParams\` do modelo troca o \`reasoning\` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi, e as sondas R17 a R19 fazem a troca por nível, com \`samplingParamsByThinkingLevel\`. A tabela mostra o que saiu em cada uma.
+- \`summary: "auto"\` dentro de \`reasoning\` também não tem chave. A sonda R13 mostra um contorno: no nível \`high\`, o campo \`samplingParams\` do modelo troca o \`reasoning\` inteiro do corpo. A sonda R20 repete a R13 com outro nível escolhido no Pi. As sondas R17 a R19 e R21 a R23 fazem a troca por nível, com \`samplingParamsByThinkingLevel\`. A troca só acontece no nível que tem entrada no campo: num nível sem entrada, o Pi manda o \`reasoning\` de sempre, com \`summary: "auto"\` (R24, R25e). O campo não tira o \`include\` (R21 a R25e). A tabela mostra o que saiu em cada uma.
+- O Pi aceita o nível \`max\` na linha de comando, mas só o usa num modelo cujo \`thinkingLevelMap\` tenha a entrada \`max\`. O perfil do kit vai até \`xhigh\`. Com ele, pedir \`max\` dá o mesmo corpo que pedir \`xhigh\`, e a entrada do \`samplingParamsByThinkingLevel\` que vale é a de \`xhigh\` (R25a, R25b). Com \`max: "max"\` no \`thinkingLevelMap\`, sai \`effort: "max"\`, e a entrada que vale é a de \`max\` (R25c, R25d).
 - Nenhum dos valores testados de \`sessionAffinityFormat\` tira todos os cabeçalhos de sessão: \`openai-nosession\` tira \`session-id\` e deixa \`x-client-request-id\` (R4); \`openrouter\` troca os dois por \`x-session-id\` (R5).
 - Os cabeçalhos \`x-stainless-*\` e o \`user-agent\` apareceram em todas as sondas, com os mesmos nomes.
 
@@ -521,7 +536,7 @@ Terceiro pedido quando o servidor devolve raciocínio em texto (C14), mensagem a
 - O servidor falso aceita qualquer campo. Uma execução concluída aqui mostra que o Pi e o formato combinam, e mais nada.
 - Cada sonda rodou uma vez. O corpo que o Pi monta não depende de sorteio, então uma vez basta para ver os campos.
 - Só o primeiro e o terceiro pedidos foram olhados. Compactação, troca de modelo no meio da sessão e repetição depois de erro ficam fora.
-- Vale para a versão do Pi indicada no topo. Em outra versão, rode de novo.`);
+- Vale para a versão do Pi indicada no topo. Em outra versão, rode de novo. As sondas R21 a R25e foram repetidas com o Pi 1.11.0 e deram o mesmo resultado.`);
   }
   return `${partes.join('\n\n')}\n`;
 }

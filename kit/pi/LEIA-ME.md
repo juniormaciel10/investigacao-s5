@@ -392,12 +392,17 @@ Dá para tirar o campo sem código, com dois campos do modelo no `models.json`. 
       "minimal": { "reasoning": { "effort": "minimal" } },
       "low": { "reasoning": { "effort": "low" } },
       "medium": { "reasoning": { "effort": "medium" } },
-      "high": { "reasoning": { "effort": "high" } } } }
+      "high": { "reasoning": { "effort": "high" } },
+      "xhigh": { "reasoning": { "effort": "xhigh" } } } }
   ```
 
-  Nos níveis `high` e `minimal`, o pedido saiu sem o `summary` e com o esforço do nível (sondas R17 e R18). O nível `off` continua desligando o raciocínio (sonda R19). Os outros níveis não foram sondados.
+  Nos níveis `high` e `minimal`, o pedido saiu sem o `summary` e com o esforço do nível (sondas R17 e R18). Em `low`, `medium` e `xhigh` saiu igual: sem o `summary` e com o esforço do nível (sondas R21 a R23). O nível `off` continua desligando o raciocínio (sonda R19).
 
-Nas sondas com o raciocínio ligado (R13, R17, R18 e R20), só o `reasoning` do corpo mudou, e o `include` com o raciocínio cifrado continua no pedido. No nível `off` (R19) o `include` sai, como já saía sem esses campos (R10). O que muda para quem usa o Pi: sem o pedido de resumo, o serviço não manda o resumo, e o Pi não tem o texto do raciocínio para mostrar.
+  Um nível sem entrada no campo continua saindo com `summary: "auto"` (sonda R24). Por isso a lista precisa de uma entrada para cada nível usado.
+
+  O nível `max` só existe para um modelo cujo `thinkingLevelMap` tenha a entrada `max`. O mapa que o perfil do kit grava vai até `xhigh`, e com ele pedir `max` dá o mesmo corpo que pedir `xhigh` (sondas R25a e R25b).
+
+Nas sondas com o raciocínio ligado (R13, R17, R18, R20 e R21 a R25e), só o `reasoning` do corpo mudou, e o `include` com o raciocínio cifrado continua no pedido. No nível `off` (R19) o `include` sai, como já saía sem esses campos (R10). O que muda para quem usa o Pi: sem o pedido de resumo, o serviço não manda o resumo, e o Pi não tem o texto do raciocínio para mostrar.
 
 Pelo motor:
 
