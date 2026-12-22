@@ -8,7 +8,7 @@ import path from 'node:path';
 import { iniciarServidorFalso } from '../servidor-falso/servidor.mjs';
 import { iniciarGravador } from '../gravador/gravador.mjs';
 import { gerarT1, verificarT1 } from '../tarefas/t1.mjs';
-import { criarMotor, resolverBinarioPi } from './motor.mjs';
+import { criarMotor, resolverBinarioPi, lerVersaoDoPi } from './motor.mjs';
 import { capturarCorpos } from './capturar-corpo.mjs';
 import { gravarInstrucoes, montarInstrucoes, EXTENSAO_FERRAMENTAS, REGRA_TOPO, REGRA_FUNDO, REGRA_REESCRITA } from './carregado/regras.mjs';
 
@@ -326,4 +326,27 @@ test('capturar-corpo: grava os quatro corpos e o LEIA-ME numa pasta nova, sem ca
     assert.equal(texto.includes('captura-pi-'), false, nome);
   }
   assert.ok(fs.readFileSync(path.join(pastaSaida, 'LEIA-ME.md'), 'utf8').includes('| `store` | `false` | `false` |'));
+});
+
+test('versão do Pi em uso: o motor diz qual é, e o texto de sistema nomeia o modelo a partir da 1.9.1', opcoesDeTeste, async (t) => {
+  const b = await montar({ roteiro: { modelo: 'eco', texto: 'ok' }, passos: 1 });
+  try {
+    const versao = b.motor.comando.versao;
+    t.diagnostic(`Pi ${versao} em ${b.motor.comando.entrada}`);
+    assert.match(versao ?? '', /^\d+\.\d+\.\d+/);
+    assert.equal(versao, lerVersaoDoPi(resolverBinarioPi(BINARIO).entrada));
+    const r = await b.motor.enviar(b.prompt);
+    assert.equal(r.encerramento, 'assentou', r.erro ?? '');
+    const sistema = b.servidor.pedidos.find((p) => p.metodo === 'POST').corpo.messages[0];
+    const texto = typeof sistema.content === 'string' ? sistema.content : sistema.content.map((p) => p.text ?? '').join('');
+    const [maior, menor, ajuste] = versao.split('.').map((n) => parseInt(n, 10));
+    const nomeiaOModelo = maior > 1 || menor > 9 || (menor === 9 && ajuste >= 1);
+    const secao = '<model>\nYou are powered by the model S5 (provider: maritaca).\n</model>';
+    assert.equal(texto.includes(secao), nomeiaOModelo, `Pi ${versao}`);
+    assert.equal(texto.includes('You are powered by'), nomeiaOModelo);
+    // A seção do modelo vem logo antes da seção da pasta de trabalho.
+    if (nomeiaOModelo) assert.ok(texto.includes(`${secao}\n\n<cwd>`) || texto.includes(`${secao}\n<cwd>`), texto.slice(texto.indexOf('<model>') - 40, texto.indexOf('<model>') + 160));
+  } finally {
+    await b.fechar();
+  }
 });

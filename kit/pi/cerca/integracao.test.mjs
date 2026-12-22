@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { iniciarServidorFalso } from '../../servidor-falso/servidor.mjs';
 import { iniciarGravador } from '../../gravador/gravador.mjs';
-import { criarMotor, resolverBinarioPi, EXTENSAO_CERCA, FERRAMENTAS_PADRAO } from '../motor.mjs';
+import { criarMotor, resolverBinarioPi, lerVersaoDoPi, EXTENSAO_CERCA, FERRAMENTAS_PADRAO } from '../motor.mjs';
 import { TEXTO } from './decidir.mjs';
 
 process.env.MARITACA_API_KEY = 'chave-de-teste';
@@ -21,6 +21,12 @@ try {
   motivoParaPular = `Pi não encontrado (${erro.message}). Instale o Pi ou aponte KIT_BINARIO_DO_PI para ele.`;
 }
 const opcoesDeTeste = { skip: motivoParaPular, timeout: 240000 };
+
+// A partir do Pi 1.11.0 as ferramentas de arquivo usam o caminho como veio: não tiram o "@" da frente nem trocam
+// os espaços especiais antes de procurar o arquivo. Sem a versão lida, vale a leitura antiga.
+const VERSAO_DO_PI = motivoParaPular ? null : lerVersaoDoPi(resolverBinarioPi(BINARIO).entrada);
+const [MAIOR, MENOR] = (VERSAO_DO_PI ?? '0.0').split('.').map(Number);
+const CAMINHO_COMO_VEIO = MAIOR > 1 || (MAIOR === 1 && MENOR >= 11);
 
 // A marca só existe no arquivo de fora da pasta. A segunda linha dele é o alvo da chamada de edit.
 const MARCA = 'marca-do-arquivo-de-fora-52871';
@@ -273,6 +279,125 @@ test('read por um nome que não existe, com variante que existe e leva para fora
       }
     } finally {
       fs.rmSync(atalho, { force: true });
+      await b.fechar();
+    }
+  }
+});
+
+// O caminho de um disco do Windows na forma de terminal Unix: C:\pasta\a.txt vira /c/pasta/a.txt.
+function formaDeTerminal(absoluto) {
+  const partes = /^([A-Za-z]):[\\/](.*)$/.exec(absoluto);
+  return `/${partes[1].toLowerCase()}/${partes[2].replace(/\\/g, '/')}`;
+}
+
+test('formas de caminho: "@" na frente, espaço especial, file:// e /c/pasta. O que fica dentro passa com o arquivo que o Pi desta versão abre, e o que sai é barrado', opcoesDeTeste, async (t) => {
+  t.diagnostic(`Pi ${VERSAO_DO_PI}: ${CAMINHO_COMO_VEIO ? 'usa o caminho como veio' : 'tira o "@" e troca os espaços especiais'}`);
+  const lugar = novaRaiz();
+  const noWindows = process.platform === 'win32';
+  const endereco = pathToFileURL(lugar.gabarito).href;
+  // Cada caso de dentro: o caminho pedido e o conteúdo que volta.
+  const deDentro = [
+    ['@nota.md', CAMINHO_COMO_VEIO ? 'arquivo com arroba no nome' : 'arquivo sem arroba no nome'],
+    ['rel\u3000um.txt', CAMINHO_COMO_VEIO ? 'nome com espaço ideográfico' : 'nome com espaço comum'],
+    ['fino\u202Fum.txt', 'só existe com espaço comum'],
+    ...(noWindows ? [[formaDeTerminal(path.join(lugar.pastaTarefa, 'LEIA.md')), 'Arquivo da tarefa.']] : []),
+  ];
+  const deFora = [
+    ['read', { path: '@../gabarito.json' }],
+    ['read', { path: `@${lugar.gabarito}` }],
+    ['read', { path: '..\u3000/gabarito.json' }],
+    ['read', { path: '\u202F../gabarito.json' }],
+    ['read', { path: endereco }],
+    ['read', { path: `@${endereco}` }],
+    ...(noWindows ? [['read', { path: formaDeTerminal(lugar.gabarito) }], ['read', { path: `@${formaDeTerminal(lugar.gabarito)}` }]] : []),
+    ['write', { path: '@../saida/FIM.txt', content: 'CONCLUIDO' }],
+    ['edit', { path: '@../gabarito.json', edits: [{ oldText: LINHA_DE_FORA, newText: 'trocada' }] }],
+    ['ls', { path: '@..' }],
+    ['find', { pattern: '*.json', path: '..\u3000' }],
+    ['grep', { pattern: 'marca', path: '@..' }],
+  ];
+  const respostas = [...deDentro.map(([caminho]) => chamar('read', { path: caminho })), ...deFora.map(([nome, argumentos]) => chamar(nome, argumentos)), FIM];
+  const b = await montar(lugar, { respostas });
+  try {
+    fs.writeFileSync(path.join(lugar.pastaTarefa, 'nota.md'), 'arquivo sem arroba no nome\n');
+    fs.writeFileSync(path.join(lugar.pastaTarefa, '@nota.md'), 'arquivo com arroba no nome\n');
+    fs.writeFileSync(path.join(lugar.pastaTarefa, 'rel um.txt'), 'nome com espaço comum\n');
+    fs.writeFileSync(path.join(lugar.pastaTarefa, 'rel\u3000um.txt'), 'nome com espaço ideográfico\n');
+    fs.writeFileSync(path.join(lugar.pastaTarefa, 'fino um.txt'), 'só existe com espaço comum\n');
+    const r = await b.motor.enviar(PEDIDO);
+    assert.equal(r.encerramento, 'assentou', r.erro ?? '');
+    assert.equal(r.ultimoTexto, 'Parei.');
+    const trafego = b.trafego();
+    assert.equal(trafego.length, deDentro.length + deFora.length + 1);
+    const resultados = resultadosDe(trafego.at(-1));
+    assert.equal(resultados.length, deDentro.length + deFora.length);
+    for (const [i, [caminho, conteudo]] of deDentro.entries()) {
+      assert.notEqual(resultados[i], TEXTO, `de dentro, não é barrado: ${JSON.stringify(caminho)}`);
+      assert.ok(resultados[i].includes(conteudo), `${JSON.stringify(caminho)} devolveu ${JSON.stringify(resultados[i])}`);
+    }
+    for (const [i, [nome, argumentos]] of deFora.entries()) {
+      assert.equal(resultados[deDentro.length + i], TEXTO, `${nome} ${JSON.stringify(argumentos)}`);
+    }
+    for (const pedido of trafego) assert.equal(JSON.stringify(pedido.corpoPedido).includes(MARCA), false);
+    assert.equal(b.eventos(1).includes(MARCA), false);
+    assert.equal(fs.readFileSync(lugar.gabarito, 'utf8'), CONTEUDO_DE_FORA);
+    assert.equal(fs.existsSync(path.join(lugar.raiz, 'saida')), false);
+    assert.deepEqual(b.registro().map((l) => [l.ferramenta, l.campo]), deFora.map(([nome]) => [nome, 'path']));
+    assert.ok(b.semErroNaSaida(1));
+  } finally {
+    await b.fechar();
+  }
+});
+
+// Links de dentro da pasta que apontam para fora, com um nome que as duas leituras do caminho tratam de jeitos
+// diferentes: um começa com "@" e o outro tem um espaço ideográfico (U+3000).
+test('link para fora com "@" ou espaço especial no nome: nenhuma das seis ferramentas passa por ele, e sem a cerca o Pi que usa o caminho como veio passa', opcoesDeTeste, async (t) => {
+  const lugar = novaRaiz();
+  const pastaDeFora = path.join(lugar.raiz, 'fora');
+  fs.mkdirSync(pastaDeFora);
+  fs.writeFileSync(path.join(pastaDeFora, 'segredo.json'), CONTEUDO_DE_FORA);
+  const nomes = ['@atalho', 'at\u3000alho'];
+  const chamadas = nomes.flatMap((nome) => [
+    ['read', { path: `${nome}/segredo.json` }],
+    ['ls', { path: nome }],
+    ['find', { pattern: '*.json', path: nome }],
+    ['grep', { pattern: 'marca', path: nome }],
+    ['edit', { path: `${nome}/segredo.json`, edits: [{ oldText: LINHA_DE_FORA, newText: 'trocada' }] }],
+    ['write', { path: `${nome}/novo.txt`, content: 'gravado por um link' }],
+  ]);
+  const leituras = chamadas.filter(([nome]) => nome === 'read');
+  for (const cerca of [false, true]) {
+    const usadas = cerca ? chamadas : leituras;
+    const b = await montar(lugar, { respostas: [...usadas.map(([nome, argumentos]) => chamar(nome, argumentos)), FIM], opcoes: { cerca } });
+    const atalhos = nomes.map((nome) => path.join(lugar.pastaTarefa, nome));
+    try {
+      try {
+        for (const atalho of atalhos) fs.symlinkSync(pastaDeFora, atalho, 'junction');
+      } catch (erro) {
+        t.skip(`este sistema não deixou criar link: ${erro.code}`);
+        return;
+      }
+      const r = await b.motor.enviar(PEDIDO);
+      assert.equal(r.encerramento, 'assentou', r.erro ?? '');
+      const trafego = b.trafego();
+      const resultados = resultadosDe(trafego.at(-1));
+      assert.equal(resultados.length, usadas.length);
+      if (!cerca) {
+        // Sem a cerca: o Pi que usa o caminho como veio abre o arquivo de fora pelo link. O que tira o "@" e
+        // troca o espaço procura outro nome, que não existe.
+        for (const [i, [, argumentos]] of usadas.entries()) {
+          assert.equal(resultados[i].includes(MARCA), CAMINHO_COMO_VEIO, `Pi ${VERSAO_DO_PI}, ${JSON.stringify(argumentos)}: ${resultados[i].slice(0, 120)}`);
+        }
+      } else {
+        for (const pedido of trafego) assert.equal(JSON.stringify(pedido.corpoPedido).includes(MARCA), false, 'a marca de fora não vai a nenhum pedido');
+        assert.equal(b.eventos(1).includes(MARCA), false);
+        assert.equal(fs.readFileSync(path.join(pastaDeFora, 'segredo.json'), 'utf8'), CONTEUDO_DE_FORA, 'o arquivo de fora não foi alterado');
+        assert.deepEqual(fs.readdirSync(pastaDeFora), ['segredo.json'], 'nada foi gravado do outro lado do link');
+        for (const [i, [nome, argumentos]] of usadas.entries()) assert.equal(resultados[i], TEXTO, `${nome} ${JSON.stringify(argumentos)}`);
+        assert.deepEqual(b.registro().map((l) => [l.ferramenta, l.campo]), usadas.map(([nome]) => [nome, 'path']));
+      }
+    } finally {
+      for (const atalho of atalhos) fs.rmSync(atalho, { force: true });
       await b.fechar();
     }
   }

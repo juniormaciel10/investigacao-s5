@@ -50,6 +50,38 @@ export function escolherFerramentas({ pedidas, comFerramenta = 0, nomesDaTarefa 
 const NIVEIS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const NOME_DO_PACOTE = ['@earendil-works', 'pi-coding-agent'];
 
+// Variável de ambiente que escolhe o Pi quando a opção `binario` não vem.
+export const VARIAVEL_DO_BINARIO = 'KIT_BINARIO_DO_PI';
+
+/**
+ * Escolhe o binário do Pi: a opção `binario`, senão a variável KIT_BINARIO_DO_PI, senão o comando `pi` do PATH.
+ * Opção ou variável vazia não conta.
+ */
+export function escolherBinario(binario, ambiente = process.env) {
+  if (binario !== undefined && binario !== null && binario !== '') return binario;
+  const doAmbiente = ambiente[VARIAVEL_DO_BINARIO];
+  return typeof doAmbiente === 'string' && doAmbiente.trim() !== '' ? doAmbiente.trim() : 'pi';
+}
+
+/**
+ * Lê a versão do Pi no package.json do pacote em que está o arquivo de entrada (o campo `entrada` de
+ * resolverBinarioPi). Devolve o texto da versão, ou null quando o arquivo não está dentro do pacote do Pi.
+ */
+export function lerVersaoDoPi(entrada) {
+  let pasta = path.dirname(path.resolve(entrada));
+  for (;;) {
+    try {
+      const dados = JSON.parse(fs.readFileSync(path.join(pasta, 'package.json'), 'utf8'));
+      if (dados.name === NOME_DO_PACOTE.join('/')) return typeof dados.version === 'string' ? dados.version : null;
+    } catch {
+      // sem package.json legível nesta pasta: sobe um nível
+    }
+    const pai = path.dirname(pasta);
+    if (pai === pasta) return null;
+    pasta = pai;
+  }
+}
+
 // Variáveis do sistema que o processo do Pi recebe além de PATH e da chave.
 const VARIAVEIS_DE_SISTEMA = [
   'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS',
@@ -347,7 +379,7 @@ function conferirOpcaoRetomada(retomada) {
 /**
  * Cria o motor. Opções comuns: { pastaTarefa, baseUrl, api, modelo, esforco, tetoPedidos, prazoMs, pastaRegistro }.
  * Opções deste motor: nivel (padrão "high"; `esforco` vale quando `nivel` não vem), instrucoes (arquivo),
- * extensoes (caminhos), ferramentas (lista para --tools), binario (padrão "pi"), compat (campos por cima
+ * extensoes (caminhos), ferramentas (lista para --tools), binario (padrão: a variável KIT_BINARIO_DO_PI e, sem ela, "pi"), compat (campos por cima
  * dos de partida do perfil), modelos (lista para o perfil), baseExata (a base vai ao perfil como veio),
  * retomada ({ modo, tentativas, gatilho, sinal, registro }: carrega a extensão de retomada e passa a
  * configuração dela por variáveis KIT_RETOMADA_*; sem `registro`, as intervenções vão para
@@ -403,7 +435,7 @@ export async function criarMotor(opcoes = {}) {
   if (instrucoes && !arquivoExiste(instrucoes)) throw new Error(`Arquivo de instruções não encontrado: ${instrucoes}`);
 
   const chave = lerChave();
-  const binario = resolverBinarioPi(opcoes.binario ?? 'pi');
+  const binario = resolverBinarioPi(escolherBinario(opcoes.binario));
   const pastaRegistro = opcoes.pastaRegistro
     ? path.resolve(opcoes.pastaRegistro)
     : fs.mkdtempSync(path.join(os.tmpdir(), 'motor-pi-'));
@@ -564,7 +596,7 @@ export async function criarMotor(opcoes = {}) {
     cerca: comCerca,
     arquivoDaCerca,
     ferramentasDaTarefa: tarefa ? [...tarefa.nomes] : [],
-    comando: { comando: binario.comando, entrada: binario.entrada },
+    comando: { comando: binario.comando, entrada: binario.entrada, versao: lerVersaoDoPi(binario.entrada) },
     get pedidos() {
       return pedidos;
     },

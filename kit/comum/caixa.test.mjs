@@ -224,7 +224,7 @@ test('saiDaPasta: link para fora da pasta conta como fora, e link para dentro n�
   assert.equal(saiDaPasta(base, 'interno/x.txt'), false);
 });
 
-// O read do Pi 1.8.0, quando o caminho pedido não existe, tenta quatro variantes do nome e abre a primeira que
+// O read do Pi, quando o caminho pedido não existe, tenta quatro variantes do nome e abre a primeira que
 // existir. Cada caso: o nome que está no disco e o nome pedido, que não existe e tem o do disco como variante.
 const VARIANTES_DE_LEITURA = [
   ['it\u2019s', "it's", 'apóstrofo curvo no disco, reto no pedido'],
@@ -362,4 +362,54 @@ test('saiDaPasta: as variantes valem para o caminho inteiro, e apóstrofo ou ace
   assert.equal(saiDaPasta(base, 'outro-que-falta.txt'), false);
   // Com o arquivo nas duas, o read abre o da pasta; a conta barra do mesmo jeito, por existir a variante de fora.
   assert.equal(saiDaPasta(base, 'a.txt'), true);
+});
+
+test('saiDaPasta: link para fora com "@" ou espaço especial no nome sai, lido como veio; arquivo comum com esses nomes fica', (t) => {
+  const base = pastaTemporaria(t);
+  const fora = pastaTemporaria(t);
+  fs.writeFileSync(path.join(fora, 'segredo.txt'), 'x');
+  fs.mkdirSync(path.join(base, 'real'));
+  // Nomes comuns de dentro, com "@" na frente e com espaço ideográfico.
+  fs.writeFileSync(path.join(base, '@nota.md'), 'x');
+  fs.writeFileSync(path.join(base, 'rel\u3000um.txt'), 'x');
+  for (const caminho of ['@nota.md', 'rel\u3000um.txt', 'rel um.txt', '@novo\u3000nome.txt', '@pasta/novo.txt']) {
+    assert.equal(saiDaPasta(base, caminho), false, JSON.stringify(caminho));
+  }
+  try {
+    fs.symlinkSync(fora, path.join(base, '@atalho'), 'junction');
+    fs.symlinkSync(fora, path.join(base, 'at\u3000alho'), 'junction');
+    fs.symlinkSync(fora, path.join(base, '@com\u202Fos dois'), 'junction');
+    fs.symlinkSync(path.join(base, 'real'), path.join(base, '@interno'), 'junction');
+  } catch (erro) {
+    t.skip(`este sistema nao deixou criar link: ${erro.code}`);
+    return;
+  }
+  // O caminho como veio passa pelo link, mesmo que a leitura sem o "@" ou com o espaço trocado não exista.
+  for (const caminho of ['@atalho/segredo.txt', '@atalho', '@atalho/novo.txt', 'at\u3000alho/segredo.txt', 'at\u3000alho', '@com\u202Fos dois/segredo.txt', path.join(base, '@atalho', 'segredo.txt')]) {
+    assert.equal(saiDaPasta(base, caminho), true, JSON.stringify(caminho));
+  }
+  assert.equal(fs.existsSync(path.join(base, 'atalho')), false);
+  assert.equal(fs.existsSync(path.join(base, 'at alho')), false);
+  assert.equal(saiDaPasta(base, '@interno/x.txt'), false);
+  assert.equal(saiDaPasta(base, 'atalho/segredo.txt'), false, 'sem o "@" o nome é outro, e não existe');
+});
+
+test('saiDaPasta: a variante do nome trocada só no caminho pedido também conta, com apóstrofo no caminho da própria pasta', (t) => {
+  const raiz = pastaTemporaria(t);
+  const fora = pastaTemporaria(t);
+  fs.writeFileSync(path.join(fora, 'segredo.txt'), 'x');
+  const base = path.join(raiz, "l'base");
+  fs.mkdirSync(base);
+  try {
+    fs.symlinkSync(fora, path.join(base, 'it\u2019s'), 'junction');
+  } catch (erro) {
+    t.skip(`este sistema nao deixou criar link: ${erro.code}`);
+    return;
+  }
+  // Trocado o apóstrofo no caminho absoluto inteiro, o trecho da pasta muda e a variante não existe.
+  assert.equal(fs.existsSync(path.join(raiz, 'l\u2019base', 'it\u2019s', 'segredo.txt')), false);
+  // Trocado só no caminho pedido, a variante existe e sai pelo link.
+  assert.equal(saiDaPasta(base, "it's/segredo.txt"), true);
+  assert.equal(saiDaPasta(base, "it's/nao-existe.txt"), false);
+  assert.equal(saiDaPasta(base, 'outro/segredo.txt'), false);
 });

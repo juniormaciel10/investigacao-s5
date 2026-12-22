@@ -71,13 +71,86 @@ export function variaveisDaRetomada(retomada) {
   return variaveis;
 }
 
+// Minúsculas e sem acento, para as regras valerem com e sem acentuação.
+function normalizar(texto) {
+  return String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function ultimaFrase(texto) {
+  const partes = texto
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p !== '');
+  return partes.length > 0 ? partes[partes.length - 1] : '';
+}
+
+// Blocos cercados por três crases (também o que ficou sem fechar) e trechos entre crases.
+const BLOCO_DE_CODIGO = /```[\s\S]*?(?:```|$)/g;
+const TRECHO_ENTRE_CRASES = /`[^`\n]*`/g;
+// Interrogação que fecha uma frase: seguida de espaço, quebra de linha, aspas, parêntese ou colchete
+// de fecho, marca de ênfase, exclamação ou fim do texto. A de dentro de um endereço não entra.
+const FIM_DE_FRASE_INTERROGATIVA = /\?(?=[\s"'”’»)\]*_!]|$)/u;
+
+/**
+ * Diz se o texto tem uma frase interrogativa em qualquer ponto, fora de código.
+ * Entrada: o texto da resposta. Devolve true ou false.
+ */
+export function temFraseInterrogativa(texto) {
+  const semCodigo = String(texto ?? '').replace(BLOCO_DE_CODIGO, ' ').replace(TRECHO_ENTRE_CRASES, ' ');
+  return FIM_DE_FRASE_INTERROGATIVA.test(semCodigo);
+}
+
+const MARCA_DE_CHAMADA_NO_COMECO = /^\s*<tool_call>/i;
+
+/**
+ * Diz se o texto começa, depois de espaços e quebras de linha, com a marca <tool_call>.
+ * Entrada: o texto da resposta. Devolve true ou false.
+ */
+export function comecaComChamadaEscrita(texto) {
+  return MARCA_DE_CHAMADA_NO_COMECO.test(String(texto ?? ''));
+}
+
+// O que o usuário dá e o agente espera, e as palavras que podem vir entre o verbo e esse objeto.
+const ENTRE_O_VERBO_E_O_OBJETO = '(?:(?:a|o|as|os|por|pela|pelo|pelas|pelos|que|ate|uma|um|nova|novas|novo|novos|mais) )*';
+const DO_USUARIO = '(?:voce|voces|sua|seu|suas|seus|tua|teu|tuas|teus)';
+const COISA_DO_USUARIO = '(?:retorno|resposta|confirmacao|instrucao|instrucoes|orientacao|orientacoes|decisao|escolha|aprovacao)';
+// A coisa esperada vale quando não é de outro: "a resposta do servidor" e "a disposição dos arquivos" ficam fora,
+// "a resposta do usuário" entra.
+const NAO_E_DE_OUTRO = '(?! d[aeo]s? (?!usuario\\b|usuaria\\b|voce\\b|voces\\b|sua parte\\b|tua parte\\b))';
+
+const AGUARDA_USUARIO = [
+  new RegExp(`\\ba disposicao\\b${NAO_E_DE_OUTRO}`),
+  /\bno aguardo\b/,
+  new RegExp(`\\b(?:aguardo|aguardar|aguardarei|aguardando|espero|esperar|esperarei|esperando) ${ENTRE_O_VERBO_E_O_OBJETO}(?:${DO_USUARIO}\\b|${COISA_DO_USUARIO}\\b${NAO_E_DE_OUTRO})`),
+  /\blet me know\b/,
+  /\bi(?:'ll| will) be (?:here|available|around|standing by)\b/,
+  /\bi(?:'ll| will|'m going to| am going to) (?:wait|be waiting) (?:for|on|until) (?:you|your)\b/,
+  /\bi(?:'ll| will) await your\b/,
+  /\bstanding by\b/,
+];
+
+/**
+ * Diz se a última frase do texto só avisa que o agente espera pelo usuário ou fica disponível para ele.
+ * Entrada: o texto da resposta. Devolve true ou false.
+ */
+export function ultimaFraseAguardaUsuario(texto) {
+  const final = ultimaFrase(normalizar(texto));
+  return AGUARDA_USUARIO.some((regra) => regra.test(final));
+}
+
 /**
  * Diz se uma resposta sem chamada de ferramenta é uma parada no meio do trabalho.
  * Entrada: { texto, chamadas (quantidade ou lista), finishReason }.
- * Devolve { parada, motivo, sinais }. motivo: "com-chamada", "fim-diferente-de-stop", "vazia",
- * "declara-conclusao", "pergunta", "lista-de-opcoes", "termina-em-dois-pontos", "verbo-de-intencao" ou "outro-texto".
- * São paradas: texto vazio, texto que termina em dois pontos e texto cuja última frase anuncia uma ação.
- * Conclusão declarada, pergunta e lista de opções não são, mesmo com anúncio junto.
+ * Devolve { parada, motivo, sinais }. Os motivos valem nesta ordem: "com-chamada", "fim-diferente-de-stop",
+ * "vazia", "chamada-em-texto", "declara-conclusao", "pergunta", "lista-de-opcoes", "termina-em-dois-pontos",
+ * "aguarda-usuario", "verbo-de-intencao" e "outro-texto".
+ * São paradas: texto vazio, texto que começa com a marca <tool_call>, texto que termina em dois pontos
+ * e texto cuja última frase anuncia uma ação.
+ * Conclusão declarada, pergunta em qualquer frase, pedido de confirmação e lista de opções não são,
+ * mesmo com anúncio junto. Última frase que só avisa que espera pelo usuário também não é.
  */
 export function classificarGatilho({ texto = '', chamadas = 0, finishReason = 'stop' } = {}) {
   const { classe, sinais } = classificarParada({ texto, chamadas: [], finishReason: 'stop' });
@@ -86,10 +159,12 @@ export function classificarGatilho({ texto = '', chamadas = 0, finishReason = 's
   if (quantas > 0) return responder(false, 'com-chamada');
   if (finishReason !== 'stop') return responder(false, 'fim-diferente-de-stop');
   if (String(texto ?? '').trim() === '') return responder(true, 'vazia');
+  if (comecaComChamadaEscrita(texto)) return responder(true, 'chamada-em-texto');
   if (sinais.dizConcluido) return responder(false, 'declara-conclusao');
-  if (sinais.pedeConfirmacao || sinais.terminaEmPergunta) return responder(false, 'pergunta');
+  if (sinais.pedeConfirmacao || sinais.terminaEmPergunta || temFraseInterrogativa(texto)) return responder(false, 'pergunta');
   if (classe === 'oferece-opcoes') return responder(false, 'lista-de-opcoes');
   if (sinais.terminaEmDoisPontos) return responder(true, 'termina-em-dois-pontos');
+  if (ultimaFraseAguardaUsuario(texto)) return responder(false, 'aguarda-usuario');
   if (sinais.verboDeIntencao) return responder(true, 'verbo-de-intencao');
   return responder(false, 'outro-texto');
 }

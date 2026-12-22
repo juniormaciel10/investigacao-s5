@@ -18,7 +18,7 @@ O resultado do levantamento sobre a variante `responses` (que base usar, que cam
 
 ## O que precisa
 
-- O Pi instalado, com o comando `pi` no PATH, ou o caminho dele na opção `binario`. Esta pasta foi escrita e testada com o Pi 1.8.0.
+- O Pi instalado, com o comando `pi` no PATH, ou o caminho dele na opção `binario`. Sem a opção, o motor usa o caminho que estiver na variável de ambiente `KIT_BINARIO_DO_PI`, e assim a bateria inteira roda com outro Pi sem mudar nenhum teste. Esta pasta foi escrita com o Pi 1.8.0 e os testes passam com o 1.8.0 e com o 1.11.0.
 - O Node que o Pi pedir. O resto do kit roda no Node 20; o Pi pode pedir uma versão mais nova.
 - `MARITACA_API_KEY` no ambiente. Contra o servidor falso serve qualquer valor, por exemplo `chave-de-teste`.
 
@@ -80,7 +80,7 @@ Opções além das comuns da bancada:
 | `instrucoes` | nenhum | arquivo passado por `--append-system-prompt` |
 | `extensoes` | nenhuma | caminhos passados por `-e` |
 | `ferramentas` | ver abaixo | lista para `--tools` |
-| `binario` | `pi` | comando no PATH, caminho do atalho ou do arquivo JavaScript de entrada do Pi |
+| `binario` | `KIT_BINARIO_DO_PI`, senão `pi` | comando no PATH, caminho do atalho ou do arquivo JavaScript de entrada do Pi |
 | `compat` | nenhum | campos por cima dos de partida do perfil |
 | `modelos` | os três S5 | lista de modelos do perfil |
 | `baseExata` | `false` | grava a base no perfil como veio, sem o `/v1` da variante `responses` |
@@ -148,7 +148,7 @@ Com o perfil carregado, o primeiro pedido leva 46 ferramentas e o texto de siste
 O que ela faz, na ordem:
 
 1. No fim de cada turno do Pi, olha a última resposta do modelo. Se ela tem chamada de ferramenta, ou terminou por outro motivo que não `stop`, nada acontece.
-2. Classifica o texto. É parada no meio do trabalho: texto vazio, texto que termina em dois pontos, ou texto cuja última frase anuncia uma ação ("vou abrir", "agora leio", "next, I will"). Resposta que declara a tarefa concluída, pergunta, pedido de confirmação e lista de opções passam sem intervenção, mesmo com um anúncio junto.
+2. Classifica o texto. É parada no meio do trabalho: texto vazio, texto que começa com a marca `<tool_call>` (uma chamada escrita como texto), texto que termina em dois pontos, ou texto cuja última frase anuncia uma ação ("vou abrir", "agora leio", "next, I will"). Passam sem intervenção, mesmo com um anúncio junto: a resposta que declara a tarefa concluída, a que traz uma pergunta em qualquer frase, o pedido de confirmação e a lista de opções. Também passa a resposta cuja última frase avisa que o agente espera pelo usuário ou fica à disposição dele ("vou ficar à disposição", "vou aguardar sua resposta", "let me know if you need anything else"). Conta como pergunta uma interrogação seguida de espaço, quebra de linha, fecho de aspas, de parêntese ou de colchete, marca de ênfase, exclamação ou fim do texto, fora de bloco de código cercado por três crases e de trecho entre crases. A interrogação de dentro de um endereço fica fora da conta.
 3. Se é parada, grava na sessão uma entrada que tira a resposta do contexto e pede ao Pi mais um pedido ao modelo. O pedido seguinte sai com o mesmo corpo do pedido que deu a parada: sem a resposta descartada e sem mensagem nova do usuário.
 4. Se a resposta nova também é parada, repete, até o limite de tentativas. Esgotado o limite, a última resposta fica no contexto e o turno encerra como encerraria sem a extensão.
 
@@ -183,7 +183,7 @@ Cada linha do registro:
   "novaComChamada": true, "novaFinishReason": "toolUse" }
 ```
 
-`texto` guarda os primeiros 200 caracteres da resposta descartada. `motivo` é `vazia`, `termina-em-dois-pontos`, `verbo-de-intencao` ou `qualquer`. `novaComChamada` diz se a resposta nova veio com chamada de ferramenta. Ela fica `null`, junto com `novaFinishReason`, se o turno acabou sem resposta nova. Se o Pi emitir o fim do turno para uma resposta com erro, a linha sai com `novaComChamada: false` e com o `novaFinishReason` do erro. A linha é gravada quando a resposta nova chega.
+`texto` guarda os primeiros 200 caracteres da resposta descartada. `motivo` é `vazia`, `chamada-em-texto`, `termina-em-dois-pontos`, `verbo-de-intencao` ou `qualquer`. `novaComChamada` diz se a resposta nova veio com chamada de ferramenta. Ela fica `null`, junto com `novaFinishReason`, se o turno acabou sem resposta nova. Se o Pi emitir o fim do turno para uma resposta com erro, a linha sai com `novaComChamada: false` e com o `novaFinishReason` do erro. A linha é gravada quando a resposta nova chega.
 
 O que a extensão não faz:
 
@@ -191,6 +191,11 @@ O que a extensão não faz:
 - Não acrescenta mensagem nenhuma à conversa.
 - Não age em resposta com erro, cortada por limite ou interrompida, nem quando há mensagem na fila do Pi.
 - Não sabe se a tarefa acabou. Um modelo que declara a tarefa concluída no meio dela passa sem intervenção.
+- Não separa a pergunta retórica da pergunta ao usuário. Uma parada que traga uma pergunta em qualquer frase ("O que falta? Vou abrir o arquivo 20.") passa sem intervenção, e o usuário escreve "continue", como faria sem a extensão. A regra erra para esse lado de propósito: o erro custa uma mensagem. O erro contrário rodaria uma ferramenta antes de o usuário responder.
+- Não distingue um fecho que anuncia uma ação de uma parada. "O arquivo está gravado. Vou revisar o texto mais tarde." é pedido de novo até o limite de tentativas, e no modo `obrigar` o pedido refeito leva `tool_choice: "required"`, que força uma chamada de ferramenta depois de o trabalho ter acabado.
+- Não separa, na última frase, o aviso de espera de um anúncio. A regra procura as palavras de espera em qualquer ponto da última frase, e "a resposta", "o retorno", "a confirmação" e "a aprovação" sem dono contam como do usuário. Uma parada como "Agora vou abrir o próximo arquivo e aguardar o retorno." ou "Vou gravar o arquivo 20 e depois fico à disposição." passa sem intervenção, e o usuário escreve "continue", como faria sem a extensão.
+- Não reconhece a pergunta ao usuário escrita sem interrogação. "Preciso saber qual formato você prefere. Vou aguardar." e "Me diga qual formato você prefere e eu vou gravar o arquivo." são tratadas como parada, e no modo `obrigar` o pedido refeito leva `tool_choice: "required"`.
+- Não protege a pergunta ao usuário com o gatilho `qualquer`. Esse gatilho não classifica nada: uma pergunta também é refeita, e no modo `obrigar` uma ferramenta roda antes de o usuário responder. Use esse gatilho só para medida.
 - Não acompanha as repetições do próprio Pi. No modo `obrigar`, o `tool_choice` vai só no primeiro envio da nova tentativa. Se o serviço responder com erro e o Pi repetir esse pedido, a repetição sai sem o campo.
 - Não grava a linha de uma intervenção antes de saber o desfecho dela. A linha só é gravada quando a resposta nova chega, quando o agente assenta ou quando a sessão é encerrada. Se o processo do Pi for encerrado à força com uma intervenção pendente, a linha dela não é gravada.
 - Não escolhe qual pedido leva o `tool_choice`. No modo `obrigar`, a marca vale para o próximo pedido ao provedor, seja qual for. Se outro pedido do Pi sair antes da nova tentativa, é ele que leva o campo.
@@ -214,7 +219,7 @@ No PowerShell, defina as variáveis antes (`$env:KIT_RETOMADA_MODO = "obrigar"`)
 
 A regra da classificação e a decisão ficam em `retomada/gatilho.mjs`, em funções puras (`classificarGatilho`, `decidir`, `lerConfiguracao`), que a extensão e os testes usam.
 
-Como a extensão usa o Pi: o evento `turn_end` devolve uma entrada `context_edit` com `replacement: null`, apontada para a resposta, e `continue: true`, que pede um pedido só de contexto. O evento `before_provider_request` acrescenta o `tool_choice` ao corpo no modo `obrigar`. Os dois existem no Pi 1.8.0.
+Como a extensão usa o Pi: o evento `turn_end` devolve uma entrada `context_edit` com `replacement: null`, apontada para a resposta, e `continue: true`, que pede um pedido só de contexto. O evento `before_provider_request` acrescenta o `tool_choice` ao corpo no modo `obrigar`. Os dois existem no Pi 1.8.0 e no 1.11.0.
 
 ## Ferramentas da tarefa
 
@@ -277,7 +282,7 @@ As ferramentas nativas de arquivo do Pi (`read`, `write`, `edit`, `ls`, `grep`, 
 O que ela faz, a cada chamada de ferramenta:
 
 1. Se a ferramenta não é uma das seis, não faz nada. A cerca não conhece os argumentos das outras.
-2. Lê o campo `path` como o Pi lê antes de abrir o arquivo e decide se ele cai fora da pasta. Sem `path`, ou com ele vazio, vale a própria pasta. Caminho absoluto que aponta para dentro passa.
+2. Lê o campo `path` de todos os jeitos que o Pi lê antes de abrir o arquivo e decide se ele cai fora da pasta em algum deles. Sem `path`, ou com ele vazio, vale a própria pasta. Caminho absoluto que aponta para dentro passa.
 3. No `grep`, olha também o `glob`; no `find`, o `pattern`. A busca dessas ferramentas não sai de `path`; a regra existe para o padrão não apontar para fora.
 4. Se a chamada sai da pasta, ela não é executada, e o modelo recebe como resultado, marcado como erro, este texto:
 
@@ -287,18 +292,20 @@ Fora da pasta de trabalho. As ferramentas de arquivo só alcançam o que está d
 
 O texto é sempre esse. Ele não cita o caminho pedido e não diz ao modelo o que fazer em seguida.
 
-A leitura do `path`, nesta ordem:
+A leitura do `path` mudou no Pi 1.11.0, e a cerca vale para as duas. Até a 1.10, as ferramentas trocam os espaços especiais (U+00A0, U+2000 a U+200A, U+202F, U+205F e U+3000) por espaço comum e tiram um `@` da frente. A partir da 1.11.0, elas usam o caminho como veio e, se ele não existe, tentam o caminho com os espaços trocados, sem tirar o `@`.
 
-1. Os espaços especiais (U+00A0, U+2000 a U+200A, U+202F, U+205F e U+3000) viram espaço comum.
-2. Um `@` na frente é tirado, uma vez só.
-3. Caminho vazio é a própria pasta.
-4. `~` sozinho, ou no começo de `~/` e `~\`, é a pasta do usuário e conta como fora.
-5. Começo `file:`, em qualquer caixa, conta como fora. O Pi converte endereço `file://` em caminho; a cerca não converte e barra.
-6. No Windows, `/c/pasta`, `/mnt/c/pasta` e `/cygdrive/c/pasta` são lidos como `C:\pasta`.
-7. O resto é resolvido a partir da pasta. Cai fora o que sai por `..`, por caminho absoluto ou por link no meio do caminho.
-8. Por fim, as variantes do nome. O `read` do Pi, quando o arquivo pedido não existe, tenta o mesmo caminho de quatro outros jeitos e abre o primeiro que existir: com espaço estreito (U+202F) antes de `AM.` ou `PM.`, na forma NFD, com apóstrofo curvo (U+2019) no lugar do reto, e na forma NFD com apóstrofo curvo. A troca é feita no caminho absoluto inteiro, inclusive no trecho da própria pasta. A cerca monta as mesmas quatro variantes. Se alguma existe no disco e o caminho real dela fica fora da pasta, a chamada cai fora, exista ou não o caminho pedido. Variante que não existe não conta.
+A cerca monta até quatro leituras do caminho pedido: como veio, com os espaços especiais trocados, e cada uma das duas sem um `@` da frente (tirado uma vez só). A chamada é barrada se alguma leitura cair fora da pasta. Em cada leitura, nesta ordem:
 
-Um exemplo do passo 8: a pasta tem um link chamado `it’s`, com apóstrofo curvo, que aponta para fora, e o modelo pede `it's/notas.txt`, com apóstrofo reto. O nome pedido não existe, o `read` abriria o arquivo pelo link, e a cerca barra. Só o `read` tenta as variantes; a conferência vale para as seis ferramentas.
+1. Caminho vazio é a própria pasta.
+2. `~` sozinho, ou no começo de `~/` e `~\`, é a pasta do usuário e conta como fora.
+3. Começo `file:`, em qualquer caixa, conta como fora. O Pi converte endereço `file://` em caminho; a cerca não converte e barra.
+4. No Windows, `/c/pasta`, `/mnt/c/pasta` e `/cygdrive/c/pasta` são lidos como `C:\pasta`.
+5. O resto é resolvido a partir da pasta. Cai fora o que sai por `..`, por caminho absoluto ou por link no meio do caminho.
+6. Por fim, as variantes do nome. Quando o caminho pedido não existe, o Pi tenta o mesmo caminho de quatro outros jeitos e abre o primeiro que existir: com espaço estreito (U+202F) antes de `AM.` ou `PM.`, na forma NFD, com apóstrofo curvo (U+2019) no lugar do reto, e na forma NFD com apóstrofo curvo. Até a 1.10 só o `read` faz isso, e a troca é feita no caminho absoluto inteiro, inclusive no trecho da própria pasta. A partir da 1.11.0 fazem isso o `read`, o `edit`, o `ls`, o `grep` e o `find`, e a troca é feita só no caminho pedido. A cerca monta as variantes dos dois jeitos. Se alguma existe no disco e o caminho real dela fica fora da pasta, a chamada cai fora, exista ou não o caminho pedido. Variante que não existe não conta.
+
+Como a cerca não sabe a versão do Pi, ela barra um caminho que só sairia da pasta na leitura da outra versão. `@../notas.txt` é barrado nas duas versões, embora na 1.11.0 esse texto seja o nome de um arquivo de dentro. Um link de dentro da pasta chamado `@atalho`, ou com um espaço especial no nome, que aponta para fora, é barrado nas duas versões, embora só a 1.11.0 passe por ele.
+
+Um exemplo das variantes: a pasta tem um link chamado `it’s`, com apóstrofo curvo, que aponta para fora, e o modelo pede `it's/notas.txt`, com apóstrofo reto. O nome pedido não existe, o `read` abriria o arquivo pelo link, e a cerca barra. A conferência das variantes vale para as seis ferramentas.
 
 Um trecho do caminho feito só de pontos e espaços, com pelo menos um espaço (`.. `, por exemplo), também conta como fora: o Windows tira o espaço do fim do nome. Caminho com caractere nulo e `path` que não é texto também.
 
@@ -360,7 +367,7 @@ A extensão importa `cerca/decidir.mjs` e `comum/caixa.mjs`: use o arquivo dentr
 
 A decisão fica em `cerca/decidir.mjs`, em funções puras (`decidir`, `padraoSaiDaPasta`, `avaliarChamada`, `lerConfiguracao`), que a extensão e os testes usam. A leitura do `path` fica em `saiDaPasta`, de `comum/caixa.mjs`, e é a mesma que a bancada usa para contar as chamadas que saem da pasta.
 
-Como a extensão usa o Pi: o evento `tool_call` roda antes de a ferramenta executar e aceita a resposta `{ block: true, reason }`. O Pi não executa a chamada e entrega o `reason` ao modelo como resultado com erro. O evento existe no Pi 1.8.0.
+Como a extensão usa o Pi: o evento `tool_call` roda antes de a ferramenta executar e aceita a resposta `{ block: true, reason }`. O Pi não executa a chamada e entrega o `reason` ao modelo como resultado com erro. O evento existe no Pi 1.8.0 e no 1.11.0.
 
 O que a cerca não cobre está em "Limites".
 
@@ -437,21 +444,21 @@ node --test --test-concurrency=1 pi
 | Arquivo | O que cobre |
 |---|---|
 | `perfil.test.mjs` | os dois arquivos do perfil, nas duas variantes |
-| `motor.test.mjs` | leitura do JSONL, argumentos, ambiente, descoberta do binário e controle do processo (prazo, teto, erro, fechamento), com um programa de mentira no lugar do Pi |
+| `motor.test.mjs` | leitura do JSONL, argumentos, ambiente, descoberta do binário, escolha do binário pela variável `KIT_BINARIO_DO_PI`, leitura da versão do Pi e controle do processo (prazo, teto, erro, fechamento), com um programa de mentira no lugar do Pi |
 | `carregado/regras.test.mjs` | o texto de base, as três variantes e a lista das 40 ferramentas |
 | `capturar-corpo.test.mjs` | a limpeza dos corpos, a linha de comando e as capturas guardadas |
-| `integracao.test.mjs` | o Pi de verdade contra o servidor falso: cadeia de 12 passos nas duas variantes, parada e retomada, mensagem com acento e aspas, erros do servidor, perfil carregado e captura |
+| `integracao.test.mjs` | o Pi de verdade contra o servidor falso: cadeia de 12 passos nas duas variantes, parada e retomada, mensagem com acento e aspas, erros do servidor, perfil carregado, captura e a versão do Pi em uso, que sai impressa |
 | `retomada/gatilho.test.mjs` | a classificação da parada, a decisão (modo, limite, sinal ausente) e a leitura das variáveis |
-| `retomada/integracao.test.mjs` | a extensão no Pi de verdade, lida no tráfego gravado: pedido refeito igual ao que parou, `tool_choice` só na nova tentativa, resposta final sem intervenção, limite, sessão reaberta com `--continue` e pedido igual com e sem a extensão |
+| `retomada/integracao.test.mjs` | a extensão no Pi de verdade, lida no tráfego gravado: pedido refeito igual ao que parou, `tool_choice` só na nova tentativa, resposta final sem intervenção, limite, sessão reaberta com `--continue` e pedido igual com e sem a extensão. Depois, os cenários de contrato: encerramento legítimo, pedido de esclarecimento, limite com o modelo parando sempre, nenhuma chamada repetida, motor fechado durante o pedido refeito, tráfego igual com a extensão desligada e chamada malformada no pedido refeito. Os testes com "hoje" no nome registram um comportamento que este texto não promete |
 | `tarefa/ligar.test.mjs` | a leitura das variáveis `KIT_TAREFA_*`, os nomes das ferramentas e as definições que a extensão registra, com a execução de verdade da `rodar_testes` |
 | `tarefa/motor.test.mjs` | as opções `tarefa` e `extensoesSemFerramenta`: os argumentos e o ambiente que o motor monta, com um programa de mentira no lugar do Pi |
 | `tarefa/integracao.test.mjs` | as ferramentas da tarefa no Pi de verdade, lidas no tráfego gravado: a ordem das ferramentas no pedido, a saída do teste como resultado, duas chamadas em ordem, o erro da ferramenta, o estado de uma mensagem para a outra e o perfil carregado |
 | `cerca/decidir.test.mjs` | a decisão da cerca: as seis ferramentas, cada campo, os padrões de nomes de arquivo, a falha fechada, a decisão pela escrita do Pi quando a pasta tem dois nomes e a coerência com a conta de chamadas fora da pasta da bancada |
 | `cerca/extensao.test.mjs` | a extensão carregada pelo próprio Node, com um objeto de mentira no lugar do Pi: o que ela registra, a resposta a cada chamada, o registro e a falha fechada. Pulado num Node que não carrega arquivo `.ts` |
 | `cerca/motor.test.mjs` | a opção `cerca`: os argumentos e o ambiente que o motor monta com ela ligada e desligada, sozinha e junto das outras opções, com um programa de mentira no lugar do Pi |
-| `cerca/integracao.test.mjs` | a cerca no Pi de verdade, lida no tráfego gravado: as chamadas de fora barradas com o texto fixo, o arquivo de fora intacto e fora dos pedidos, as chamadas de dentro com o mesmo resultado, o primeiro pedido igual com e sem a cerca, a leitura de fora passando com `cerca: false`, e o `read` por um nome que não existe e tem uma variante que leva para fora por um link, que passa sem a cerca e é barrado com ela |
+| `cerca/integracao.test.mjs` | a cerca no Pi de verdade, lida no tráfego gravado: as chamadas de fora barradas com o texto fixo, o arquivo de fora intacto e fora dos pedidos, as chamadas de dentro com o mesmo resultado, o primeiro pedido igual com e sem a cerca, a leitura de fora passando com `cerca: false`, o `read` por um nome que não existe e tem uma variante que leva para fora por um link, que passa sem a cerca e é barrado com ela, as formas de caminho que mudaram no Pi 1.11.0 (`@` na frente, espaço especial, `file://` e `/c/pasta`) e os links para fora com `@` ou espaço especial no nome |
 
-Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs`, de `tarefa/integracao.test.mjs` e de `cerca/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
+Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs`, de `tarefa/integracao.test.mjs` e de `cerca/integracao.test.mjs` são pulados, com aviso, quando o Pi não está instalado. A variável `KIT_BINARIO_DO_PI` aponta para outro binário, nos testes e no motor. `--test-concurrency=1` roda um arquivo por vez, para não abrir vários processos do Pi juntos.
 
 ## Limites
 
@@ -463,6 +470,6 @@ Os testes de `integracao.test.mjs`, de `retomada/integracao.test.mjs`, de `taref
 - A cerca vale para as seis ferramentas nativas de arquivo (`read`, `write`, `edit`, `ls`, `grep`, `find`). Ela não cobre ferramenta registrada por outra extensão, que pode abrir o caminho que quiser.
 - A cerca não cobre `bash` nem `powershell`. O motor não liga nenhum dos dois; se alguém os ligar pela opção `ferramentas`, um comando alcança o disco inteiro.
 - A cerca decide pelo caminho pedido e pelo estado do disco no momento da chamada: os links e as variantes do nome que existem nessa hora. O que mudar no disco depois da decisão e antes de a ferramenta abrir o arquivo, como um link criado para fora da pasta, não é visto. As seis ferramentas não criam link.
-- A leitura do caminho que a cerca faz segue o que as ferramentas de arquivo do Pi 1.8.0 fazem. Em outra versão do Pi, confira de novo.
+- A leitura do caminho que a cerca faz junta o que as ferramentas de arquivo do Pi fazem na 1.8.0 e na 1.11.0. Em outra versão do Pi, confira de novo.
 - Com `cerca: false`, nada prende as ferramentas nativas à pasta da tarefa: o agente pode ler o gabarito e o arquivo de estado da execução e gravar fora da pasta.
-- Tudo foi conferido só com o Pi 1.8.0, no Windows.
+- Tudo foi conferido com o Pi 1.8.0 e com o 1.11.0, no Windows. A partir da 1.9.1 o texto de sistema do Pi ganha uma seção `<model>` com o nome do modelo, então os pedidos de uma versão não são iguais aos da outra.

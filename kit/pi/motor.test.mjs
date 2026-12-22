@@ -13,6 +13,9 @@ import {
   montarAmbiente,
   mensagemVaiPelaEntrada,
   resolverBinarioPi,
+  escolherBinario,
+  lerVersaoDoPi,
+  VARIAVEL_DO_BINARIO,
   FERRAMENTAS_PADRAO,
   FERRAMENTAS_COM_EXTENSOES,
   EXTENSAO_RETOMADA,
@@ -482,4 +485,54 @@ test('montarAmbiente: as variáveis extras entram, e nada mais', () => {
   const ambiente = montarAmbiente({ pastaCasa: casa, chave: 'chave-de-teste-2', ambiente: { PATH: '/bin', KIT_RETOMADA_MODO: 'obrigar' }, extras: { KIT_RETOMADA_TENTATIVAS: 2 } });
   assert.equal(ambiente.KIT_RETOMADA_TENTATIVAS, '2');
   assert.equal('KIT_RETOMADA_MODO' in ambiente, false);
+});
+
+test('escolherBinario: a opção ganha da variável KIT_BINARIO_DO_PI, e sem as duas vale "pi"', () => {
+  assert.equal(VARIAVEL_DO_BINARIO, 'KIT_BINARIO_DO_PI');
+  assert.equal(escolherBinario(undefined, {}), 'pi');
+  assert.equal(escolherBinario(null, {}), 'pi');
+  assert.equal(escolherBinario('', { KIT_BINARIO_DO_PI: '  ' }), 'pi');
+  assert.equal(escolherBinario(undefined, { KIT_BINARIO_DO_PI: ' outro/pi.js ' }), 'outro/pi.js');
+  assert.equal(escolherBinario('da-opcao', { KIT_BINARIO_DO_PI: 'outro/pi.js' }), 'da-opcao');
+});
+
+test('lerVersaoDoPi: lê a versão no package.json do pacote do Pi e devolve null fora dele', () => {
+  const raiz = pastaNova();
+  const pacote = path.join(raiz, 'node_modules', '@earendil-works', 'pi-coding-agent');
+  fs.mkdirSync(path.join(pacote, 'dist', 'bundle'), { recursive: true });
+  fs.writeFileSync(path.join(pacote, 'package.json'), JSON.stringify({ name: '@earendil-works/pi-coding-agent', version: '9.8.7' }));
+  // Um package.json de outro pacote no meio do caminho não conta.
+  fs.writeFileSync(path.join(pacote, 'dist', 'package.json'), JSON.stringify({ name: 'outro', version: '1.0.0' }));
+  const entrada = path.join(pacote, 'dist', 'bundle', 'cli.js');
+  fs.writeFileSync(entrada, '// cli\n');
+  assert.equal(lerVersaoDoPi(entrada), '9.8.7');
+  const solto = path.join(raiz, 'pi-de-mentira.mjs');
+  fs.writeFileSync(solto, '// nada\n');
+  assert.equal(lerVersaoDoPi(solto), null);
+});
+
+test('sem a opção `binario`, o motor roda o Pi da variável KIT_BINARIO_DO_PI; com a opção, ela ganha', async () => {
+  const { raiz, binario, pastaTarefa, pastaRegistro } = prepararMentira();
+  const outro = path.join(raiz, 'outro-pi-de-mentira.mjs');
+  fs.writeFileSync(outro, PI_DE_MENTIRA);
+  const antes = process.env[VARIAVEL_DO_BINARIO];
+  process.env[VARIAVEL_DO_BINARIO] = outro;
+  try {
+    const peloAmbiente = await criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro, prazoMs: 30000 });
+    assert.equal(peloAmbiente.comando.entrada, fs.realpathSync(outro));
+    assert.equal(peloAmbiente.comando.versao, null);
+    const r = await peloAmbiente.enviar('oi');
+    assert.equal(r.encerramento, 'assentou', r.erro ?? '');
+    // A variável escolhe o programa e não passa para o processo dele.
+    assert.equal(relatoDe(r.respostas.at(-1)).variaveis.includes(VARIAVEL_DO_BINARIO), false);
+    await peloAmbiente.fechar();
+    const pelaOpcao = await criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: path.join(raiz, 'registro-2'), binario, prazoMs: 30000 });
+    assert.equal(pelaOpcao.comando.entrada, fs.realpathSync(binario));
+    await pelaOpcao.fechar();
+    process.env[VARIAVEL_DO_BINARIO] = path.join(raiz, 'nao-existe.js');
+    await assert.rejects(criarMotor({ pastaTarefa, baseUrl: 'http://127.0.0.1:9', pastaRegistro: path.join(raiz, 'registro-3') }), /não encontrado/);
+  } finally {
+    if (antes === undefined) delete process.env[VARIAVEL_DO_BINARIO];
+    else process.env[VARIAVEL_DO_BINARIO] = antes;
+  }
 });

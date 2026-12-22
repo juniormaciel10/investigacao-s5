@@ -66,7 +66,7 @@ export function resolverDentro(base, relativo) {
   return alvo;
 }
 
-// Espaços que as ferramentas de arquivo do Pi trocam por espaço comum antes de abrir o caminho.
+// Espaços que as ferramentas de arquivo do Pi tratam como espaço comum ao procurar o caminho.
 const ESPACOS_ESPECIAIS = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
 /** Troca os espaços especiais (U+00A0, U+2000 a U+200A, U+202F, U+205F, U+3000) por espaço comum. */
@@ -85,28 +85,38 @@ function converterFormatoDeTerminal(caminho, plataforma) {
   return `${partes[1].toUpperCase()}:\\${(partes[2] ?? '').replace(/\//g, '\\')}`;
 }
 
-// As variantes do caminho que o read do Pi 1.8.0 tenta quando o arquivo pedido não existe: espaço estreito
-// (U+202F) antes de "AM." ou "PM.", forma NFD, apóstrofo curvo (U+2019) no lugar do reto e NFD com apóstrofo
-// curvo. Ele troca no caminho absoluto inteiro e abre a primeira que existir.
-function variantesDeLeitura(absoluto) {
-  const nfd = absoluto.normalize('NFD');
-  const variantes = new Set([
-    absoluto.replace(/ (AM|PM)\./gi, '\u202F$1.'),
+// As quatro variantes de um texto de caminho que as ferramentas do Pi tentam quando o pedido não existe: espaço
+// estreito (U+202F) antes de "AM." ou "PM.", forma NFD, apóstrofo curvo (U+2019) no lugar do reto e NFD com
+// apóstrofo curvo.
+function variantesDoTexto(texto) {
+  const nfd = texto.normalize('NFD');
+  return [
+    texto.replace(/ (AM|PM)\./gi, '\u202F$1.'),
     nfd,
-    absoluto.replace(/'/g, '\u2019'),
+    texto.replace(/'/g, '\u2019'),
     nfd.replace(/'/g, '\u2019'),
+  ];
+}
+
+// Os caminhos absolutos que as variantes de `lido` dão. O Pi até a 1.10 troca no caminho absoluto inteiro,
+// inclusive no trecho da própria pasta; o Pi a partir da 1.11.0 troca só no caminho pedido. Entram os dois jeitos.
+function variantesDeLeitura(baseAbsoluta, lido) {
+  const absoluto = path.resolve(baseAbsoluta, lido);
+  const variantes = new Set([
+    ...variantesDoTexto(absoluto),
+    ...variantesDoTexto(lido).map((variante) => path.resolve(baseAbsoluta, variante)),
   ]);
   variantes.delete(absoluto);
   return [...variantes];
 }
 
 // Diz se alguma variante de leitura de `lido` existe no disco e fica, pelo caminho real, fora de `base`.
-// A existência é medida como o Pi mede, por acesso ao caminho. Variante que não existe não conta: o Pi não a
-// abre. Variante que existe e cujo caminho real não pode ser lido conta como fora.
+// A existência é medida por acesso ao caminho. Variante que não existe não conta: o Pi não a abre.
+// Variante que existe e cujo caminho real não pode ser lido conta como fora.
 function algumaVarianteSai(base, lido) {
   const baseAbsoluta = path.resolve(base);
   let baseReal = null;
-  for (const variante of variantesDeLeitura(path.resolve(baseAbsoluta, lido))) {
+  for (const variante of variantesDeLeitura(baseAbsoluta, lido)) {
     try {
       fs.accessSync(variante, fs.constants.F_OK);
     } catch {
@@ -124,29 +134,24 @@ function algumaVarianteSai(base, lido) {
   return false;
 }
 
-/**
- * Diz se `caminho`, lido como as ferramentas de arquivo do Pi 1.8.0 leem antes de abrir, cai fora de `base`.
- * A leitura, nesta ordem: os espaços especiais viram espaço comum; um "@" na frente é tirado; caminho vazio é
- * a própria pasta (false); "~" sozinho ou no começo de "~/" e "~\" é a pasta do usuário e conta como fora;
- * começo "file:" conta como fora, sem converter o endereço; no Windows, /c/pasta, /mnt/c/pasta e
- * /cygdrive/c/pasta são lidos como C:\pasta; o resto vai para resolverDentro, e o que ele recusa é fora.
- * Trecho feito só de pontos e espaços, com pelo menos um espaço, também conta como fora: o Windows tira o
- * espaço do fim do nome, e o trecho pode virar "..".
- * Por fim, as variantes do nome: o read do Pi, quando o arquivo pedido não existe, tenta o caminho com espaço
- * estreito antes de "AM." ou "PM.", em NFD, com apóstrofo curvo e em NFD com apóstrofo curvo, e abre a primeira
- * que existir. Se alguma dessas existe no disco e o caminho real dela fica fora de `base`, a resposta é true,
- * exista ou não o caminho pedido. Variante que não existe não conta.
- * Na dúvida, a resposta é true. Caminho que não é texto também dá true.
- * `plataforma` existe para os testes; o padrão é a do processo.
- */
-export function saiDaPasta(base, caminho, plataforma = process.platform) {
-  if (typeof caminho !== 'string') return true;
-  let lido = trocarEspacosEspeciais(caminho);
-  if (lido.startsWith('@')) lido = lido.slice(1);
-  if (lido === '') return false;
-  if (lido === '~' || lido.startsWith('~/') || lido.startsWith('~\\')) return true;
-  if (/^file:/i.test(lido)) return true;
-  lido = converterFormatoDeTerminal(lido, plataforma);
+// As leituras de um caminho pedido, juntando as versões do Pi. Até a 1.10 as ferramentas trocam os espaços
+// especiais por espaço comum e tiram um "@" da frente. A partir da 1.11.0 elas usam o caminho como veio e, se
+// ele não existe, tentam o caminho com os espaços trocados, sem tirar o "@".
+function leiturasDoCaminho(caminho) {
+  const leituras = new Set();
+  for (const texto of [caminho, trocarEspacosEspeciais(caminho)]) {
+    leituras.add(texto);
+    if (texto.startsWith('@')) leituras.add(texto.slice(1));
+  }
+  return [...leituras];
+}
+
+// Diz se uma leitura do caminho cai fora de `base`. As regras estão em saiDaPasta.
+function leituraSai(base, leitura, plataforma) {
+  if (leitura === '') return false;
+  if (leitura === '~' || leitura.startsWith('~/') || leitura.startsWith('~\\')) return true;
+  if (/^file:/i.test(leitura)) return true;
+  const lido = converterFormatoDeTerminal(leitura, plataforma);
   if (lido.split(/[\\/]/).some((trecho) => /^[. ]* [. ]*$/.test(trecho))) return true;
   try {
     resolverDentro(base, lido);
@@ -154,4 +159,25 @@ export function saiDaPasta(base, caminho, plataforma = process.platform) {
   } catch {
     return true;
   }
+}
+
+/**
+ * Diz se `caminho`, lido como as ferramentas de arquivo do Pi leem antes de abrir, cai fora de `base`.
+ * O Pi mudou essa leitura na versão 1.11.0, e aqui valem as duas: o caminho sai se sair em qualquer uma destas
+ * leituras: como veio; com os espaços especiais trocados por espaço comum; e cada uma das duas sem um "@" da frente.
+ * Em cada leitura: caminho vazio é a própria pasta (não sai); "~" sozinho ou no começo de "~/" e "~\" é a pasta
+ * do usuário e conta como fora; começo "file:" conta como fora, sem converter o endereço; no Windows, /c/pasta,
+ * /mnt/c/pasta e /cygdrive/c/pasta são lidos como C:\pasta; o resto vai para resolverDentro, e o que ele recusa é
+ * fora. Trecho feito só de pontos e espaços, com pelo menos um espaço, também conta como fora: o Windows tira o
+ * espaço do fim do nome, e o trecho pode virar "..".
+ * Por fim, as variantes do nome: quando o caminho pedido não existe, o Pi tenta o caminho com espaço estreito
+ * antes de "AM." ou "PM.", em NFD, com apóstrofo curvo e em NFD com apóstrofo curvo, e abre a primeira que
+ * existir. Se alguma dessas existe no disco e o caminho real dela fica fora de `base`, a resposta é true, exista
+ * ou não o caminho pedido. Variante que não existe não conta.
+ * Na dúvida, a resposta é true. Caminho que não é texto também dá true.
+ * `plataforma` existe para os testes; o padrão é a do processo.
+ */
+export function saiDaPasta(base, caminho, plataforma = process.platform) {
+  if (typeof caminho !== 'string') return true;
+  return leiturasDoCaminho(caminho).some((leitura) => leituraSai(base, leitura, plataforma));
 }
