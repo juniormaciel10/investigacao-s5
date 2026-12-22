@@ -1,0 +1,47 @@
+parte A, ordem dos níveis de cada passagem de quatro blocos: semente 7900 mais o número da passagem na fila s5 e 7950 mais o número da passagem na fila sp
+parte A, braço que abre cada bloco: semente 8000 mais o número do bloco na fila s5 e 8100 mais o número do bloco na fila sp
+parte W, ordem dos 50 pontos de cada bloco: semente 7800 mais o número do bloco
+parte A, fila s5, bloco 01: low, cr, sr
+parte A, fila s5, bloco 02: medium, cr, sr
+parte A, fila s5, bloco 03: minimal, sr, cr
+parte A, fila s5, bloco 04: xhigh, cr, sr
+parte A, fila s5, bloco 05: minimal, sr, cr
+parte A, fila s5, bloco 06: medium, cr, sr
+parte A, fila s5, bloco 07: low, cr, sr
+parte A, fila s5, bloco 08: xhigh, cr, sr
+parte A, fila s5, bloco 09: xhigh, sr, cr
+parte A, fila s5, bloco 10: minimal, sr, cr
+parte A, fila s5, bloco 11: low, sr, cr
+parte A, fila s5, bloco 12: medium, sr, cr
+parte A, fila s5, bloco 13: low, sr, cr
+parte A, fila s5, bloco 14: medium, sr, cr
+parte A, fila s5, bloco 15: minimal, sr, cr
+parte A, fila s5, bloco 16: xhigh, cr, sr
+parte A, fila s5, bloco 17: xhigh, sr, cr
+parte A, fila s5, bloco 18: medium, cr, sr
+parte A, fila s5, bloco 19: low, cr, sr
+parte A, fila s5, bloco 20: minimal, sr, cr
+parte A, fila sp, bloco 01: low, sr, cr
+parte A, fila sp, bloco 02: minimal, cr, sr
+parte A, fila sp, bloco 03: xhigh, cr, sr
+parte A, fila sp, bloco 04: medium, sr, cr
+parte A, fila sp, bloco 05: medium, cr, sr
+parte A, fila sp, bloco 06: minimal, cr, sr
+parte A, fila sp, bloco 07: xhigh, sr, cr
+parte A, fila sp, bloco 08: low, cr, sr
+parte A, fila sp, bloco 09: low, cr, sr
+parte A, fila sp, bloco 10: medium, sr, cr
+parte A, fila sp, bloco 11: minimal, cr, sr
+parte A, fila sp, bloco 12: xhigh, cr, sr
+parte A, fila sp, bloco 13: low, cr, sr
+parte A, fila sp, bloco 14: minimal, sr, cr
+parte A, fila sp, bloco 15: xhigh, sr, cr
+parte A, fila sp, bloco 16: medium, cr, sr
+parte A, fila sp, bloco 17: medium, sr, cr
+parte A, fila sp, bloco 18: low, cr, sr
+parte A, fila sp, bloco 19: xhigh, sr, cr
+parte A, fila sp, bloco 20: minimal, sr, cr
+parte W, bloco 01: w1-high-sem, w3-xhigh-auto, w4-medium-auto, w5-minimal-auto, w2-high-sem, w3-high-auto, w1-high-auto, w3-medium-auto, w1-medium-auto, w3-xhigh-sem, w2-low-sem, w4-low-sem, w2-xhigh-sem, w5-low-sem, w5-low-auto, w1-minimal-auto, w2-minimal-auto, w2-xhigh-auto, w1-medium-sem, w4-low-auto, w5-medium-sem, w2-high-auto, w1-minimal-sem, w4-minimal-sem, w3-minimal-auto, w2-medium-sem, w4-xhigh-auto, w4-minimal-auto, w5-medium-auto, w1-low-auto, w4-high-auto, w3-high-sem, w1-low-sem, w2-medium-auto, w5-high-sem, w5-minimal-sem, w5-xhigh-auto, w5-xhigh-sem, w2-minimal-sem, w2-low-auto, w5-high-auto, w1-xhigh-sem, w3-medium-sem, w3-low-auto, w1-xhigh-auto, w4-xhigh-sem, w4-high-sem, w3-low-sem, w4-medium-sem, w3-minimal-sem
+parte W, bloco 02: w3-xhigh-auto, w1-medium-auto, w2-medium-sem, w1-low-sem, w2-medium-auto, w5-low-sem, w3-medium-sem, w4-low-sem, w2-xhigh-sem, w1-xhigh-auto, w5-medium-sem, w5-xhigh-auto, w5-minimal-auto, w5-high-auto, w1-low-auto, w4-xhigh-auto, w4-medium-sem, w5-minimal-sem, w2-high-sem, w1-xhigh-sem, w4-minimal-sem, w2-low-sem, w3-high-sem, w1-minimal-auto, w5-xhigh-sem, w4-high-sem, w2-xhigh-auto, w5-medium-auto, w5-low-auto, w1-high-auto, w2-minimal-auto, w1-high-sem, w3-minimal-sem, w4-minimal-auto, w3-minimal-auto, w5-high-sem, w3-xhigh-sem, w3-low-sem, w2-low-auto, w4-xhigh-sem, w2-high-auto, w4-medium-auto, w3-low-auto, w2-minimal-sem, w4-high-auto, w1-minimal-sem, w3-high-auto, w3-medium-auto, w4-low-auto, w1-medium-sem
+parte W, bloco 03: w2-minimal-auto, w5-xhigh-auto, w3-high-sem, w2-low-sem, w4-low-auto, w3-xhigh-auto, w3-minimal-auto, w1-xhigh-auto, w3-minimal-sem, w5-minimal-sem, w2-high-sem, w2-xhigh-auto, w3-medium-sem, w4-medium-auto, w2-medium-sem, w4-xhigh-sem, w4-minimal-auto, w2-medium-auto, w1-xhigh-sem, w1-high-sem, w5-high-sem, w1-medium-auto, w4-medium-sem, w5-medium-sem, w4-xhigh-auto, w3-low-sem, w4-minimal-sem, w3-xhigh-sem, w5-low-auto, w2-low-auto, w3-medium-auto, w4-high-sem, w1-low-sem, w3-low-auto, w2-xhigh-sem, w3-high-auto, w5-high-auto, w4-low-sem, w1-high-auto, w5-minimal-auto, w4-high-auto, w5-medium-auto, w2-high-auto, w1-minimal-auto, w1-low-auto, w5-xhigh-sem, w5-low-sem, w2-minimal-sem, w1-minimal-sem, w1-medium-sem
+parte W, bloco 04: w4-xhigh-auto, w3-xhigh-sem, w5-xhigh-auto, w3-medium-sem, w4-minimal-sem, w1-high-sem, w5-medium-sem, w4-medium-auto, w4-low-auto, w1-low-sem, w2-low-auto, w1-low-auto, w1-high-auto, w5-low-sem, w2-low-sem, w2-medium-sem, w5-low-auto, w5-minimal-sem, w2-xhigh-auto, w1-xhigh-auto, w4-high-sem, w2-minimal-auto, w4-minimal-auto, w5-high-sem, w1-minimal-sem, w3-minimal-auto, w3-low-sem, w5-high-auto, w2-minimal-sem, w2-high-auto, w4-medium-sem, w1-minimal-auto, w3-high-auto, w4-low-sem, w1-medium-auto, w3-medium-auto, w2-medium-auto, w5-minimal-auto, w3-high-sem, w5-xhigh-sem, w1-xhigh-sem, w3-xhigh-auto, w1-medium-sem, w5-medium-auto, w4-xhigh-sem, w2-high-sem, w3-low-auto, w2-xhigh-sem, w4-high-auto, w3-minimal-sem
