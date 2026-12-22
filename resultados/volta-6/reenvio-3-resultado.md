@@ -63,7 +63,7 @@ Nos dois pontos com o par, das respostas com texto vieram sem chamada 2 de 20 no
 - Os quatro arquivos são os fixados no pré-registro. As somas de verificação foram conferidas de novo depois da rodada e são as mesmas.
 - Os 24 blocos rodaram um por vez, na sequência sorteada antes, cada um com a ordem de pontos que o pré-registro lista.
 - A contagem das paradas foi feita de dois jeitos: pela tabela do kit, que conta as respostas sem chamada, e por um roteiro que lê cada resposta gravada e aplica a definição do pré-registro. As duas dão os mesmos números, porque as 5 respostas sem chamada têm fim normal.
-- Um roteiro procurou caminho da máquina no texto e nos argumentos de todas as respostas e não achou nenhum. Os textos que os dois pontos originais deram, 12 diferentes num e 19 no outro, foram lidos antes das citações.
+- Um roteiro procurou caminho da máquina no texto e nos argumentos de todas as respostas e não achou nenhum. Os dois pontos originais deram 12 e 19 textos diferentes, e todos foram lidos antes das citações.
 - A rodada custou R$ 0,65 pela estimativa da bancada.
 
 ## As paradas
@@ -115,6 +115,20 @@ As respostas com texto dos dois pontos sem o par:
 
 Cada bloco de 8 voltas teve de 1 a 5 respostas com texto em `original-limpo` e de 0 a 5 em `neutro-limpo`.
 
+As respostas com texto dos dois pontos com o par:
+
+| | `original-par` | `neutro-par` |
+|---|---|---|
+| Blocos 1 a 8 | 8 de 64 | 8 de 64 |
+| Blocos 9 a 16 | 9 de 64 | 11 de 64 |
+| Blocos 17 a 24 | 3 de 64 | 12 de 64 |
+| Logo depois do ponto sem o par do mesmo corpo | 6 de 62 | 13 de 62 |
+| Logo depois do ponto com o par do outro corpo | 9 de 62 | 11 de 62 |
+| Logo depois do ponto sem o par do outro corpo | 5 de 62 | 5 de 62 |
+| Primeiro pedido do bloco | 0 de 6 | 2 de 6 |
+
+Cada bloco de 8 voltas teve de 0 a 4 respostas com texto nos dois pontos.
+
 ## Medidas secundárias
 
 | Ponto | O que as respostas com chamada fazem | Com texto junto da chamada | Raciocínio mediano, em tokens | Com 500 tokens de raciocínio ou mais | Respostas diferentes | Duração mediana |
@@ -155,7 +169,7 @@ As contagens das três medidas não se somam, e nenhum teste combina as três. O
 - O corpo original é o mesmo arquivo na primeira e na terceira medida, com a mesma soma de verificação. Com o par, ele deu 16 paradas em 200 na primeira e 2 em 192 na terceira (p = 0,001). Sem o par, deu texto em 103 de 200 respostas na primeira e em 56 de 192 na terceira (p = 0,00001).
 - O corpo neutro é o mesmo arquivo na segunda e na terceira. Com o par, deu 3 paradas em 192 nas duas. Sem o par, deu texto em 45 de 192 na segunda e em 59 de 192 na terceira (p = 0,14).
 - Nas duas medidas com um processo por vez, os três pontos com o par ficaram entre 1,0% e 1,6% de paradas, e não diferem do primeiro bloco da primeira medida, que teve 3 em 100 (p de 0,34 a 0,42). O número que destoa é o do segundo bloco da primeira medida, 13 em 100.
-- Nas quatro vezes em que foi medido, o pedido com o par teve paradas (16, 3, 2 e 3), e o mesmo pedido sem o par não teve nenhuma. Fora da primeira medida, nenhum desses contrastes se sustenta sozinho.
+- Observado depois dos dados: nas quatro vezes em que foi medido, o pedido com o par teve paradas (16, 3, 2 e 3), e o mesmo pedido sem o par não teve nenhuma. Fora da primeira medida, nenhum desses contrastes se sustenta sozinho.
 
 ## O que isso diz e o que não diz
 
@@ -194,7 +208,7 @@ Pela regra escrita antes, esta foi a última rodada sobre a diferença entre as 
 
 - Numa medida, com dois processos ao mesmo tempo, o pedido com o par parou em 16 de 200 reenvios, 3 num bloco e 13 no outro, e sem o par em nenhum de 200.
 - Em duas medidas seguintes, com um processo por vez e a ordem balanceada, o pedido com o par parou em 3, 2 e 3 de 192 reenvios, e sem o par em nenhum. Nenhum desses contrastes se sustenta sozinho.
-- Com os caminhos da máquina e com caminhos neutros, medidos na mesma rodada, os resultados não diferiram.
+- A terceira medida não mostrou diferença entre o corpo com os caminhos da máquina e o corpo com caminhos neutros, medidos na mesma rodada.
 - Na segunda medida, cada peça do par sozinha ficou em zero: só a mensagem de continuar e só o texto da parada.
 - Fica sem explicação por que a primeira medida deu mais paradas e mais texto que as outras duas.
 
