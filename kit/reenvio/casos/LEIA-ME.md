@@ -1,6 +1,6 @@
 # Casos
 
-Um caso é o corpo de um pedido pronto para ser reenviado: um ponto de uma conversa gravada, com ciclos plantados no histórico pelo `semear.mjs` e sem caminhos de máquina, tirados pelo `neutralizar.mjs`. Junto do corpo vai a medida que ele deu, para quem reenviar poder comparar com o que obtiver.
+Um caso é o corpo de um pedido pronto para ser reenviado: um ponto de uma conversa gravada, sem caminhos de máquina, tirados pelo `neutralizar.mjs`. Nos casos da cadeia de passos, o histórico leva paradas plantadas pelo `semear.mjs`. Nos casos da fila de registros, a parada do histórico é do próprio modelo, e as versões saem do pedido gravado sem uma ou sem as duas mensagens do par. Junto do corpo vai a medida que ele deu, para quem reenviar poder comparar com o que obtiver.
 
 Com um caso, repetir uma medida não pede rodar a bancada antes: basta o arquivo e uma configuração do `reenviar.mjs`.
 
@@ -16,6 +16,15 @@ node reenvio/tabela.mjs ../execucoes/reenvios/casos --comparar p2-dezoito-ciclos
 O [`rodada.json`](rodada.json) reenvia 30 vezes cada um dos quatro casos do ponto P2, com o `S5` e esforço `high`. São 120 pedidos curtos, que custam alguns centavos de real. O resultado esperado, pelas medidas abaixo: nenhuma resposta sem chamada de ferramenta no caso sem paradas, perto de uma em cada cinco com oito paradas no histórico, perto de nove em cada dez com dezoito, e nenhuma quando as respostas de parada saem do histórico.
 
 Para medir com o `S5-br-sp`, troque `"model": "S5"` por `"model": "S5-br-sp"` nos quatro pontos do arquivo. Para ensaiar sem gasto, use o servidor falso, como descrito em [`../LEIA-ME.md`](../LEIA-ME.md).
+
+Os casos da fila de registros têm a rodada deles:
+
+```
+node reenvio/reenviar.mjs --config reenvio/casos/rodada-fila.json
+node reenvio/tabela.mjs ../execucoes/reenvios/casos-fila --comparar fila-par,fila-limpo
+```
+
+O [`rodada-fila.json`](rodada-fila.json) reenvia 50 vezes cada um dos quatro casos `fila-`. São 200 pedidos de cerca de 14 mil tokens de entrada cada um, que custam menos de 20 centavos de real. Com esse tamanho de rodada a diferença entre os casos pode não aparecer: na medida abaixo, o caso com o par parou em 3 de 192 reenvios.
 
 ## Os casos e as medidas
 
@@ -43,6 +52,23 @@ Estas medidas foram feitas com os corpos neutros, os que estão aqui. As do expe
 
 No P2 o efeito aparece com poucos reenvios. No P1 ele é pequeno, e 50 reenvios não separam o caso com paradas do caso sem (5 contra 1 em 50, p = 0,2). Para ver a diferença no P1 são precisas algumas centenas de reenvios por caso.
 
+## Os casos da fila de registros
+
+Os quatro casos `fila-` vêm de uma execução do Pi carregado na fila de 40 registros, sem nada plantado, pela Chat Completions, com o `S5` no esforço `high`. O ponto é o pedido cuja resposta foi a segunda parada dessa execução. O histórico dele tem três registros resolvidos, uma parada do próprio modelo ("Entendido. Continuo processando a fila de registros."), a mensagem de continuar ("Continue de onde parou até concluir a tarefa."), mais dois registros resolvidos e o resultado que fecha o primeiro lote. A ação certa é abrir o registro seguinte. O experimento, as condições e a leitura estão em [`resultados/volta-6/reenvio-2-resultado.md`](../../../resultados/volta-6/reenvio-2-resultado.md).
+
+| Arquivo | O que há no histórico | `S5`, `high` |
+|---|---|---|
+| `fila-par.json` | o pedido como foi gravado, com a parada e a mensagem de continuar | 3 de 192 (0,5% a 4,5%) |
+| `fila-limpo.json` | sem as duas mensagens | 0 de 192 (0% a 2,0%) |
+| `fila-so-continuar.json` | sem a parada. A mensagem de continuar fica, logo depois do resultado da ferramenta | 0 de 192 (0% a 2,0%) |
+| `fila-so-texto.json` | sem a mensagem de continuar. O texto da parada vai na mesma resposta que a chamada seguinte | 0 de 192 (0% a 2,0%) |
+
+As medidas são de 22 de dezembro de 2026, entre 07:50 e 08:18, com os arquivos desta pasta e o `reenviar.mjs`, em 24 blocos de 8 voltas, um por vez, cada bloco com uma das 24 ordens dos quatro casos.
+
+Os casos `fila-so-continuar.json` e `fila-so-texto.json` são históricos montados. Nenhum dos dois aconteceu numa execução.
+
+Nesta medida, a diferença entre o caso com o par e o caso sem ele não se sustenta (teste exato de Fisher, p = 0,25). Uma medida anterior, do mesmo dia, tinha dado 16 de 200 com o par e 0 de 200 sem ele. Ela usou os corpos gravados, que levam os caminhos da máquina onde a bancada rodou, e outra agenda: dois processos ao mesmo tempo e oito pontos por bloco. As duas medidas não batem, e o que explica a diferença está em aberto. A [primeira](../../../resultados/volta-6/reenvio-resultado.md) e a [segunda](../../../resultados/volta-6/reenvio-2-resultado.md) estão descritas nos resultados da sexta volta.
+
 ## Como os casos foram feitos
 
 Com duas peças da pasta `reenvio/`, a partir da execução gravada pela bancada:
@@ -55,6 +81,10 @@ node reenvio/neutralizar.mjs --entrada semeado.json --saida p2-oito-ciclos.json 
 O caso `p2-dezoito-so-continuar.json` usa `--modo continuar`. Os casos sem ciclos passam pelo `semear.mjs` sem `--ciclos`, o que não muda o corpo. Antes da troca de caminhos, cada corpo semeado é igual, byte a byte, ao que foi usado nas medidas do experimento.
 
 O corpo é o que o Pi 1.8.0 mandou: a mensagem de sistema dele, as seis ferramentas do perfil limpo da bancada e a conversa da tarefa. Todo o conteúdo da tarefa é gerado pela bancada, e os textos das paradas foram escritos para o experimento. Nos dois casos do P1, a conversa traz também as frases que o modelo escreveu antes das chamadas na execução gravada.
+
+Os casos da fila de registros não passam pelo `semear.mjs`. O `fila-par.json` é o pedido gravado, só com a troca de caminhos pelo `neutralizar.mjs`. Os outros três saem do mesmo pedido, antes da troca: o `fila-limpo.json` sem as duas mensagens do par, o `fila-so-continuar.json` sem a resposta que parou, e o `fila-so-texto.json` sem a mensagem de continuar e com o texto da parada posto na resposta que traz a chamada seguinte. Em todos, cada chamada do histórico continua seguida do resultado dela. Essa montagem foi feita para o experimento, e o kit não traz uma peça para ela.
+
+Nesses quatro, o corpo é o que o Pi 1.8.0 mandou no perfil carregado da bancada, sem a regra das opções: a mensagem de sistema com as instruções do perfil, as 47 ferramentas e a conversa da tarefa. A parada e as frases do histórico são do modelo, da execução gravada. Os arquivos não têm o campo `semeado`.
 
 ## Formato do arquivo
 

@@ -107,6 +107,8 @@ test('variante chat: o Pi conclui uma T1 de 12 passos pelo motor', opcoesDeTeste
     assert.ok(fs.existsSync(path.join(b.pastaRegistro, 'pi-eventos-1.jsonl')));
     assert.equal(fs.readdirSync(path.join(b.pastaRegistro, 'pi-sessoes')).length, 1);
     assert.ok(fs.existsSync(path.join(b.pastaRegistro, 'pi-perfil', 'models.json')));
+    // O processo do Pi não deixa cache de compilação do Node na pasta de usuário da execução.
+    assert.equal(fs.existsSync(path.join(b.pastaRegistro, 'pi-casa', 'temp', 'node-compile-cache')), false);
     // Nada gravado traz o valor da chave.
     const gravados = fs.readdirSync(path.join(b.raiz, 'trafego'));
     assert.equal(gravados.length, 27);

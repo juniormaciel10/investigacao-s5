@@ -1,0 +1,13 @@
+{
+  "id": "casos-fila",
+  "saida": "../execucoes/reenvios/casos-fila",
+  "n": 50,
+  "pausaMs": 500,
+  "orcamento": 0.5,
+  "pontos": [
+    { "nome": "fila-par", "trafego": "fila-par.json" },
+    { "nome": "fila-limpo", "trafego": "fila-limpo.json" },
+    { "nome": "fila-so-continuar", "trafego": "fila-so-continuar.json" },
+    { "nome": "fila-so-texto", "trafego": "fila-so-texto.json" }
+  ]
+}

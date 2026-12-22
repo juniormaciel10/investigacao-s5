@@ -168,6 +168,7 @@ export function resolverBinarioPi(binario = 'pi', ambiente = process.env) {
 
 /**
  * Ambiente mínimo para o processo do Pi: PATH, variáveis de sistema, a chave e uma pasta de usuário vazia.
+ * NODE_DISABLE_COMPILE_CACHE vai ligada, e com ela o Node não grava cache de compilação na pasta temporária.
  * Nenhuma variável PI_* do processo atual passa. `extras` são variáveis que o próprio motor escolhe
  * (as KIT_RETOMADA_* da extensão de retomada, as KIT_TAREFA_* da extensão das ferramentas da tarefa e as
  * KIT_CERCA_* da extensão da cerca)
@@ -192,6 +193,7 @@ export function montarAmbiente({ pastaCasa, chave, ambiente = process.env, extra
   novo.TMP = temp;
   novo.TMPDIR = temp;
   novo.NO_COLOR = '1';
+  novo.NODE_DISABLE_COMPILE_CACHE = '1';
   novo.MARITACA_API_KEY = chave;
   for (const [nome, valor] of Object.entries(extras)) novo[nome] = String(valor);
   return novo;

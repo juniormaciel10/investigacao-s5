@@ -213,6 +213,7 @@ test('montarAmbiente: so PATH, sistema e chave; nenhuma variavel PI_; pasta de u
   assert.equal('OUTRA' in ambiente, false);
   assert.ok(fs.statSync(ambiente.TEMP).isDirectory());
   assert.ok(ambiente.TEMP.startsWith(casa));
+  assert.equal(ambiente.NODE_DISABLE_COMPILE_CACHE, '1');
 });
 
 test('resolverBinarioPi: arquivo JavaScript, atalho .cmd, script de shell, lancador do instalador e erro claro', () => {

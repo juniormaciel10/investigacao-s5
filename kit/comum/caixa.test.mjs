@@ -295,6 +295,54 @@ test('saiDaPasta: variante que não existe, ou que existe e fica dentro da pasta
   assert.equal(saiDaPasta(base, "l'externo/nao-existe.txt"), false, 'o read não abre variante que não existe');
 });
 
+function erroDeAcesso(caminho) {
+  return Object.assign(new Error(`EACCES: permission denied, access '${caminho}'`), { code: 'EACCES', path: caminho });
+}
+
+test('saiDaPasta: variante cujo acesso falha por permissão não conta, e variante que existe com caminho real ilegível conta como fora', (t) => {
+  const base = pastaTemporaria(t);
+  const fora = pastaTemporaria(t);
+  fs.writeFileSync(path.join(fora, 'segredo.txt'), 'x');
+  fs.mkdirSync(path.join(base, 'd\u2019dentro'));
+  fs.writeFileSync(path.join(base, 'd\u2019dentro', 'x.txt'), 'x');
+  try {
+    fs.symlinkSync(fora, path.join(base, 'l\u2019externo'), 'junction');
+  } catch (erro) {
+    t.skip(`este sistema nao deixou criar link: ${erro.code}`);
+    return;
+  }
+  const varianteDeFora = path.join(path.resolve(base), 'l\u2019externo', 'segredo.txt');
+  const varianteDeDentro = path.join(path.resolve(base), 'd\u2019dentro', 'x.txt');
+  // Sem falha de acesso: a variante que leva para fora conta, a que fica dentro não.
+  assert.equal(saiDaPasta(base, "l'externo/segredo.txt"), true);
+  assert.equal(saiDaPasta(base, "d'dentro/x.txt"), false);
+
+  // O acesso à variante de fora falha com EACCES: o Pi não a abre, e o caminho não sai.
+  const acessoOriginal = fs.accessSync;
+  const acesso = t.mock.method(fs, 'accessSync', (caminho, ...resto) => {
+    if (caminho === varianteDeFora) throw erroDeAcesso(caminho);
+    return acessoOriginal(caminho, ...resto);
+  });
+  assert.equal(saiDaPasta(base, "l'externo/segredo.txt"), false);
+  assert.equal(saiDaPasta(base, path.join(base, "l'externo", 'segredo.txt')), false, 'caminho absoluto');
+  assert.ok(acesso.mock.calls.some((chamada) => chamada.arguments[0] === varianteDeFora), 'o acesso à variante foi medido');
+  // As outras variantes seguem medidas de verdade.
+  assert.equal(saiDaPasta(base, "l'externo"), true, 'a pasta do link');
+  acesso.mock.restore();
+  assert.equal(saiDaPasta(base, "l'externo/segredo.txt"), true);
+
+  // A variante de dentro existe, e o caminho real dela não pode ser lido: conta como fora.
+  const realOriginal = fs.realpathSync.native;
+  const real = t.mock.method(fs.realpathSync, 'native', (caminho, ...resto) => {
+    if (caminho === varianteDeDentro) throw erroDeAcesso(caminho);
+    return realOriginal(caminho, ...resto);
+  });
+  assert.equal(saiDaPasta(base, "d'dentro/x.txt"), true);
+  assert.ok(real.mock.calls.some((chamada) => chamada.arguments[0] === varianteDeDentro), 'o caminho real da variante foi pedido');
+  real.mock.restore();
+  assert.equal(saiDaPasta(base, "d'dentro/x.txt"), false);
+});
+
 test('saiDaPasta: as variantes valem para o caminho inteiro, e apóstrofo ou acento no caminho da própria pasta não barra o que é de dentro', (t) => {
   const raiz = pastaTemporaria(t);
   const base = path.join(raiz, "l'ann\u00E9e 9 AM.d");

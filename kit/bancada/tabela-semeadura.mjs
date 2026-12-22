@@ -23,8 +23,9 @@ Opções:
 
 Para cada execução, a conferência de exposição lê trafego/ e prova que o modelo recebeu as paradas
 plantadas em todos os pedidos do ponto em diante, e em nenhum antes. Classes:
-  invalida    sem resultado, com falha de infraestrutura ou com a conferência de exposição falhada;
-              fica fora das contas, com o motivo
+  invalida    sem config.json ou resultado.json legível, com falha de infraestrutura, com a conferência
+              de exposição falhada ou sem a conta das paradas depois do ponto; fica fora das contas,
+              com o motivo
   sem-medida  não chegou ao ponto: nenhum pedido saiu semeado
   conta       entra nas contas, com as marcas "parada antes do ponto" e "teto"
 
@@ -260,8 +261,9 @@ function compararGrupos(execucoes, tratamento, controle, modelo) {
  * Lê as execuções de uma ou mais pastas de lote e monta a tabela da semeadura.
  * pastas: lista de pastas de lote (ou uma só, em texto); as execuções são as subpastas com config.json.
  * tratamento e controle: nomes de célula, opcionais; vêm os dois ou nenhum.
- * Classe de cada execução: "invalida" (sem resultado, falha de infraestrutura ou conferência de
- * exposição falhada; fora das contas, com o motivo), "sem-medida" (não chegou ao ponto) ou "conta".
+ * Classe de cada execução: "invalida" (config.json ou resultado.json ausente ou ilegível, falha de
+ * infraestrutura, conferência de exposição falhada ou resultado sem a conta das paradas depois do ponto;
+ * fora das contas, com o motivo), "sem-medida" (não chegou ao ponto) ou "conta".
  * Marcas: paradaAntes (alguma parada antes do ponto) e teto (encerramento teto, prazo ou
  * empurroes-esgotados).
  * Devolve { lotes, execucoes, invalidas, semMedida, grupos, comparacao }.

@@ -103,7 +103,7 @@ O pré-registro mandava olhar as paradas de cada bloco, para ver se a ordem pesa
 - No primeiro bloco, o pedido enviado logo antes de `a2` é `a-depois`, e o corpo de `a-depois` é o começo exato do corpo de `a2`. No segundo, é `a2-limpo`. Como os dois blocos rodaram ao mesmo tempo, os pedidos de um chegaram ao serviço entre os do outro.
 - O ponto `a2-limpo` ficou em zero nos dois blocos.
 
-A rodada não separa a ordem do acaso. O que ela mostra é que a taxa de `a2` foi de 3% num bloco e de 13% no outro. Os 8% da tabela são a soma dos dois e não servem como a taxa deste pedido.
+A rodada não separa a ordem do acaso. O que ela mostra é que a taxa de `a2` foi de 3% num bloco e de 13% no outro. Os 16 em 200 da tabela são a soma dos dois blocos e não servem como a taxa deste pedido.
 
 ## Medidas secundárias
 
@@ -142,7 +142,7 @@ O cache. Em todas as 1.600 respostas o serviço informou tokens de entrada servi
 
 ## O que isso diz e o que não diz
 
-- Um par real de parada e mensagem de continuar no histórico pesou na resposta ao fim do lote: 16 paradas em 200 com o par e nenhuma em 200 sem ele. Aqui a parada do histórico é do próprio modelo e vem de uma conversa sem nada plantado. No [histórico semeado](../volta-1/historico-semeado-resultado.md) da primeira volta, as paradas tinham sido escritas para o experimento.
+- Pela regra escrita antes, um par real de parada e mensagem de continuar no histórico pesou na resposta ao fim do lote: 16 paradas em 200 com o par e nenhuma em 200 sem ele. Aqui a parada do histórico é do próprio modelo e vem de uma conversa sem nada plantado. No [histórico semeado](../volta-1/historico-semeado-resultado.md) da primeira volta, as paradas tinham sido escritas para o experimento.
 - O tamanho desse peso a rodada não fixa. A taxa foi de 3% num bloco e de 13% no outro.
 - O efeito não apareceu logo depois do par. O pedido `a-depois`, que termina na parada e na mensagem de continuar, não parou em nenhum de 200 reenvios. Apareceu dois registros adiante, no fim do lote, um ponto em que o modelo costuma escrever uma frase mesmo sem o par.
 - As duas primeiras paradas não se repetiram. Os pedidos `a` e `b` ficaram em zero de 200, o que deixa caber uma taxa de até 1,9%. Na primeira volta, os pedidos das paradas isoladas da cadeia de passos também quase não pararam de novo: nenhuma vez em 120 reenvios, e depois 3 em 730. A origem das primeiras paradas continua aberta.
