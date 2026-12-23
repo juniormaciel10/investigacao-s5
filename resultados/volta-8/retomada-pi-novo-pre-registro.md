@@ -1,6 +1,6 @@
 # Volta 8, a retomada no Pi mais novo, pelas duas APIs: o que foi decidido antes de rodar
 
-Escrito em 22 de dezembro de 2026, antes de qualquer execução deste lote contra a API, inclusive a de fumaça. Este arquivo não muda depois que a fumaça parte.
+Escrito em 22 de dezembro de 2026, antes de qualquer execução deste lote contra a API, inclusive a de fumaça. Este arquivo não muda depois que a fumaça parte. Foi emendado uma vez, antes de a fumaça partir: a intervenção indevida passou a pedir também o arquivo final gravado, porque a cadeia só termina com ele.
 
 ## De onde vem
 
@@ -116,7 +116,7 @@ Para cada uma das duas comparações, nesta ordem, vale o primeiro caso que coub
 6. Funcionou neste lote: a célula sem a retomada teve parada em 6 execuções ou mais, a célula com `obrigar` em nenhuma, e nenhuma intervenção foi indevida.
 7. Tirou as paradas, com intervenção indevida: como o caso 6, mas com alguma intervenção indevida.
 
-Cada intervenção é uma resposta descartada e pedida de novo. Ela é indevida quando a resposta descartada chegou com os 30 passos já gravados: era a resposta final da tarefa. Para as outras, o resultado diz em que tentativa a chamada veio e que chamada foi.
+Cada intervenção é uma resposta descartada e pedida de novo. Ela é indevida quando a resposta descartada chegou com a cadeia já concluída, com os 30 passos e o arquivo final gravados: era a resposta final da tarefa. Uma parada entre o passo 30 e a gravação do arquivo final é parada no meio do trabalho, e desfazê-la não é indevido. Para as outras, o resultado diz em que tentativa a chamada veio e que chamada foi.
 
 Três coisas vetam a recomendação da retomada pela API da célula, qualquer que seja o caso:
 
