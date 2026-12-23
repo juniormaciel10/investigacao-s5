@@ -177,7 +177,7 @@ Somas das 12 execuções de cada célula:
 
 ## Leituras de borda fixadas antes do primeiro pedido
 
-As contas deste resultado foram feitas duas vezes, por dois roteiros escritos em separado, e os números batem. Para isso, as leituras abaixo ficaram escritas antes do primeiro pedido do lote, a partir de um ensaio contra o servidor que imita a API. Elas vão além da letra do pré-registro. Neste lote nenhuma delas mudou um número, porque os casos que elas tratam não aconteceram.
+As contas deste resultado foram feitas duas vezes, por dois roteiros escritos em separado, e os números batem. Para isso, as leituras abaixo ficaram escritas antes do primeiro pedido do lote, a partir de um ensaio contra o servidor que imita a API. Duas delas, a da parada que encerra a execução por um teto e a dos passos certos, foram fechadas depois da fumaça. Elas vão além da letra do pré-registro. Neste lote nenhuma delas mudou um número, porque os casos que elas tratam não aconteceram.
 
 - Parada que encerra a execução por um teto. Pela letra, a parada chega ao usuário quando o turno encerra sem a tarefa concluída e a bancada manda a mensagem de continuar. A parada em que a execução encerrou por um teto, sem mensagem de continuar depois, não entra nas contas. Não aconteceu em nenhuma execução.
 - Do ponto em diante, na célula `e`. Uma intervenção é do ponto em diante quando o pedido que deu a parada já era semeado. Na célula `c` toda intervenção é do ponto em diante.

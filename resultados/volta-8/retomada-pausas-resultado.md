@@ -1,6 +1,6 @@
 # Volta 8, a retomada diante de pausas legítimas, de interrupção, de falta de progresso e de erro: resultado
 
-Feito em 22 de dezembro de 2026 (horário de Brasília), das 20:59 às 22:31, sem nenhum pedido à API. A [retomada](../../kit/pi/LEIA-ME.md#retomada) é a extensão do kit que descarta a resposta em que o modelo anuncia o próximo passo e para, e refaz o pedido. O [resultado da segunda volta](../volta-2/retomada-resultado.md) mediu o que ela faz com as paradas e avisou que pedido de login, cancelamento e falta de progresso não tinham sido testados. Esta checagem olha o risco contrário ao da parada: uma ferramenta rodar quando o certo era esperar pela pessoa. Ela não tem pré-registro: roda o Pi de verdade contra o servidor falso do kit, que imita a API, e lê o código do Pi.
+Feito em 22 de dezembro de 2026 (horário de Brasília), das 20:59 às 22:33, sem nenhum pedido à API. A [retomada](../../kit/pi/LEIA-ME.md#retomada) é a extensão do kit que descarta a resposta em que o modelo anuncia o próximo passo e para, e refaz o pedido. O [resultado da segunda volta](../volta-2/retomada-resultado.md) mediu o que ela faz com as paradas e avisou que pedido de login, cancelamento e falta de progresso não tinham sido testados. Esta checagem olha o risco contrário ao da parada: uma ferramenta rodar quando o certo era esperar pela pessoa. Ela não tem pré-registro: roda o Pi de verdade contra o servidor falso do kit, que imita a API, e lê o código do Pi.
 
 ## O resultado em poucas linhas
 

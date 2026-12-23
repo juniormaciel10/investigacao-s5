@@ -68,6 +68,7 @@ O pedido passa a sair com `reasoning` igual a `{ "effort": "high" }`, sem o `sum
 - O que se perde. O texto que o Pi mostra como pensamento do modelo.
 - O que ficou igual. No ponto medido, a resposta veio sem chamada em 54 de 300 reenvios sem o resumo e em 53 de 300 com ele, na soma dos dois modelos. A diferença ficou abaixo da margem de 10 pontos combinada antes.
 - A ressalva. No `S5-br-sp` sozinho a medida das paradas não fechou: admite de uma melhora de 7,5 pontos a uma piora de 11,5.
+- A espera no `S5-br-sp`. Cinco pedidos desse modelo cuja resposta tinha esperado foram reenviados em 23 de dezembro: esperaram em 46 de 50 reenvios com o `summary` e em nenhum de 50 sem ele. No `S5` tinham sido 50 de 50 e nenhum de 50.
 - O esforço fica fixo. Com essa linha o esforço sai como `high` mesmo com outro nível escolhido no Pi.
 
 Para o esforço seguir o nível escolhido no Pi, o campo é outro, com uma entrada por nível:
@@ -85,7 +86,7 @@ Para o esforço seguir o nível escolhido no Pi, o campo é outro, com uma entra
 - Nos outros níveis, a medida contra a API foi por reenvio. Em `minimal`, `low`, `medium` e `xhigh`, na soma dos quatro níveis e dos dois modelos, a resposta veio sem chamada em 139 de 600 reenvios sem o resumo e em 141 de 600 com ele, abaixo da margem de 10 pontos. Sem o resumo, nenhuma resposta esperou: 0 de 600 no ponto medido e 0 de 80 nos reenvios de cinco pedidos do `S5` que já tinham esperado. Com o resumo, esperaram 27 de 600 e 80 de 80.
 - As ressalvas dos outros níveis. A leitura das paradas é a dos quatro níveis juntos, e um nível sozinho ainda admite uma piora de 8,6 a 15,2 pontos. Em `minimal` e `low`, o teste da espera só passou nos cinco pedidos do `S5`. Os pedidos reenviados foram gravados no esforço `high`, e nenhuma execução inteira do Pi rodou nesses níveis contra a API.
 
-Resultados: [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md#a-recomendação), [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md) e [os outros níveis de esforço](resultados/volta-7/niveis-2-resultado.md#a-recomendação).
+Resultados: [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md#a-recomendação), [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md), [a espera no `S5-br-sp`](resultados/volta-8/nano-e-espera-resultado.md) e [os outros níveis de esforço](resultados/volta-7/niveis-2-resultado.md#a-recomendação).
 
 ## (c) Quando a conversa já acumulou paradas seguidas de "continue"
 
@@ -181,7 +182,7 @@ A cerca tinha um furo que só aparece com o Pi 1.11.0: um link que já exista de
 - O texto que corrige foi medido pela Chat Completions. Quem segue o bloco (a) e passa para a Responses usa esse ajuste numa combinação que não foi medida contra a API. A retomada foi medida pela Responses em 12 execuções por célula, e o benefício ficou inconclusivo: sem ela só 3 de 12 pararam.
 - O gatilho da retomada foi escrito olhando as paradas que a investigação já tinha visto. Em outro tipo de tarefa ele pode deixar passar paradas de outra forma ou agir onde não deve. `tool_choice: "required"` obriga uma chamada mesmo quando o certo seria responder. A checagem de 22 de dezembro achou formas de pausa legítima em que ele age, e elas estão no aviso do bloco (d).
 - Na medida do Pi sem o resumo, as execuções inteiras são um teste de integração: nenhum problema em 12 ainda admite que até cerca de um quarto das execuções tenha problema.
-- As taxas da segunda medida da espera não valem como frequência da espera no uso. O `S5-br-sp` não entrou nela.
+- As taxas da segunda medida da espera não valem como frequência da espera no uso: os pedidos foram escolhidos porque a resposta tinha esperado. O mesmo vale para a medida da oitava volta no `S5-br-sp`.
 - A sonda dos campos de amostragem foi um pedido por valor e por modelo, num horário só.
 - Quem olha de fora vê o mesmo fluxo quando o modelo encerra o turno e quando o serviço encerra a resposta. Só a Maritaca confirma qual dos dois aconteceu. O que o serviço faz nos 30 segundos da espera também só a Maritaca vê.
 - Nos níveis de esforço fora do `high`, a medida foi por reenvio de pedidos gravados no `high`. Ela não diz como anda uma execução inteira nesses níveis.
@@ -192,6 +193,6 @@ A cerca tinha um furo que só aparece com o Pi 1.11.0: um link que já exista de
 - Resumo, com todas as tabelas: [README](README.md).
 - Configuração e compatibilidade: [compatibilidade](resultados/volta-1/compatibilidade-resultado.md) e [campos de amostragem](resultados/volta-1/amostragem-resultado.md). Paradas no histórico e o texto que corrige: [histórico semeado](resultados/volta-1/historico-semeado-resultado.md).
 - Retomada: [retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md) e [a retomada no Pi mais novo, pelas duas APIs](resultados/volta-8/retomada-pi-novo-resultado.md). O aviso do bloco (d): [a retomada diante de pausas legítimas](resultados/volta-8/retomada-pausas-resultado.md). Raciocínio devolvido: [por reenvio](resultados/volta-3/raciocinio-devolvido-resultado.md) e [em execuções inteiras](resultados/volta-4/semeadura-resultado.md).
-- Resumo do raciocínio e espera: [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md), [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md) e [os outros níveis de esforço](resultados/volta-7/niveis-2-resultado.md).
+- Resumo do raciocínio e espera: [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md), [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md), [a espera no `S5-br-sp`](resultados/volta-8/nano-e-espera-resultado.md) e [os outros níveis de esforço](resultados/volta-7/niveis-2-resultado.md).
 - O kit com o Pi 1.11.0: [conferência](resultados/volta-7/kit-pi-1.11-resultado.md). O texto de sistema do Pi mais novo: [conferência por reenvio](resultados/volta-7/texto-de-sistema-resultado.md) e [segunda rodada, em outras conversas](resultados/volta-7/texto-de-sistema-2-resultado.md).
 - Trechos de configuração e extensões: [LEIA-ME do kit](kit/pi/LEIA-ME.md).
