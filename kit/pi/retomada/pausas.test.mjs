@@ -68,7 +68,7 @@ for (const p of PAUSAS) {
 }
 
 test('hoje: com o modelo repetindo a pausa tratada como parada, saem os três pedidos refeitos, nenhuma ferramenta roda e a pausa chega à pessoa', opcoesDeTeste, async (t) => {
-  const texto = 'Para continuar, informe:';
+  const texto = 'Terminei. Vou deixar aqui o resumo do que mudou: o arquivo a.txt ganhou duas linhas.';
   for (const modo of MODOS) {
     const b = await montarFixo([LER, ...Array(8).fill(falar(texto))], { modo });
     try {

@@ -273,6 +273,7 @@ Com a camada `pi`, a opção `retomada` carrega a extensão de retomada do Pi (`
 
 - `modo`: `refazer` repete o pedido como estava. `obrigar` repete e acrescenta `tool_choice: "required"` só ao pedido da nova tentativa. O padrão é `refazer`.
 - `tentativas`: novas tentativas seguidas para a mesma parada. O padrão é 3.
+- `repetidas` e `tetoDoTurno`: os dois limites do turno, que não voltam a zero quando o modelo chama ferramenta (`pi/LEIA-ME.md`, "Retomada"). Os padrões são 3 e 10, e 0 desliga cada um.
 - `gatilho`: `anuncio` age nas respostas classificadas como parada no meio do trabalho. `qualquer` age em toda resposta sem chamada, inclusive na resposta final, e serve para medir o teto do efeito. O padrão é `anuncio`.
 
 Na linha de comando:
@@ -304,7 +305,7 @@ O resto do resultado não muda de sentido:
 - Uma parada que a extensão resolve não aparece em `paradas` nem gera mensagem de continuar: a bancada não chega a vê-la. Ela aparece em `retomada`.
 - Uma parada que passa pela extensão (limite esgotado, ou resposta fora do gatilho) conta em `paradas` e recebe a mensagem de continuar, como sempre.
 - `pedidos`, `uso` e `custoEstimado` incluem as respostas descartadas e os pedidos refeitos, porque eles foram feitos e pagos.
-- `concluiuSemEmpurrao` continua dizendo que o agente foi até o fim sem mensagem de continuar. Com retomada, compare também `retomada.total`.
+- `concluiuSemEmpurrao` continua dizendo que o agente foi até o fim sem mensagem de continuar. Com retomada, compare também `retomada.total`. As linhas de saída por limite do turno, que o registro da extensão ganha quando um dos dois limites corta, ficam fora de `retomada.total` e de `retomada.intervencoes`.
 
 Uma célula de manifesto com prefixo e retomada, ao lado da célula de controle:
 

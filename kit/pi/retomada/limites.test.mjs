@@ -1,11 +1,12 @@
 // Falta de progresso diante da retomada, com o Pi de verdade contra o servidor falso: o modelo que só anuncia
-// e o modelo que alterna uma chamada inútil com um anúncio. Para esse ciclo a extensão não tem teto:
-// quem encerra o turno é o teto de pedidos do teste.
+// e o modelo que alterna uma chamada inútil com um anúncio. Com os limites do turno nos padrões, a extensão
+// para de refazer esse ciclo. Com os dois desligados, quem o encerra é o teto de pedidos do teste.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   motivoParaPular, VERSAO, limparTemporarias, montarFixo, montarRpc, LER, ANUNCIO, PEDIDO, falar, comEscolha, rodaram, doUsuario, soTexto, textoDe,
 } from './apoio-de-teste.mjs';
+import { ehIntervencao } from './gatilho.mjs';
 
 const opcoesDeTeste = { skip: motivoParaPular, timeout: 240000 };
 const MODOS = ['obrigar', 'refazer'];
@@ -76,7 +77,7 @@ const ciclos = new Map();
 function rodarCiclo(modo) {
   if (!ciclos.has(modo)) {
     ciclos.set(modo, (async () => {
-      const b = await montarFixo([LER, falar(ANUNCIO)], { modo }, { opcoes: { tetoPedidos: TETO_DO_TESTE } });
+      const b = await montarFixo([LER, falar(ANUNCIO)], { modo, repetidas: 0, tetoDoTurno: 0 }, { opcoes: { tetoPedidos: TETO_DO_TESTE } });
       try {
         const r = await b.motor.enviar(PEDIDO);
         const trafego = b.trafego();
@@ -97,7 +98,7 @@ function rodarCiclo(modo) {
 }
 
 for (const modo of MODOS) {
-  test(`hoje, ${modo}, chamada inútil e anúncio em ciclo: toda intervenção é a tentativa 1, o ciclo segue até o teto de ${TETO_DO_TESTE} pedidos do teste, e quem para é o teste`, opcoesDeTeste, async (t) => {
+  test(`${modo}, chamada inútil e anúncio em ciclo, com os dois limites do turno desligados: toda intervenção é a tentativa 1, o ciclo segue até o teto de ${TETO_DO_TESTE} pedidos do teste, e quem para é o teste`, opcoesDeTeste, async (t) => {
     const m = await rodarCiclo(modo);
     t.diagnostic(`Pi ${VERSAO} ${JSON.stringify(m)}`);
     assert.equal(m.encerramento, 'teto', m.erro ?? '');
@@ -117,5 +118,44 @@ for (const modo of MODOS) {
     assert.ok(m.rodaram >= TETO_DO_TESTE / 2 - 1, `chamadas que rodaram: ${m.rodaram}`);
     // Nenhum anúncio fica no contexto: o modelo não vê que já anunciou a mesma coisa.
     assert.equal(m.anunciosNoUltimoPedido, 0);
+  });
+}
+
+// Uma execução do ciclo com a configuração dada; devolve o que os testes dos limites conferem.
+async function cicloCom(retomada) {
+  const b = await montarFixo([LER, falar(ANUNCIO)], retomada, { opcoes: { tetoPedidos: TETO_DO_TESTE } });
+  try {
+    const r = await b.motor.enviar(PEDIDO);
+    const trafego = b.trafego();
+    const linhasDoRegistro = b.intervencoes();
+    return {
+      encerramento: r.encerramento, ultimoTexto: r.ultimoTexto, pedidos: trafego.length, comToolChoice: comEscolha(trafego).length,
+      rodaram: rodaram(b.eventos()).length, intervencoes: linhasDoRegistro.filter(ehIntervencao).map((l) => l.tentativa),
+      saidas: linhasDoRegistro.filter((l) => !ehIntervencao(l)).map((l) => [l.agiu, l.limite, l.noTurno, l.iguais, l.texto]),
+    };
+  } finally {
+    await b.fechar();
+  }
+}
+
+for (const modo of MODOS) {
+  test(`${modo}, chamada inútil e anúncio em ciclo, com os limites nos padrões: depois de três vezes o mesmo par de chamada e anúncio a extensão para de refazer, o anúncio chega à pessoa e a saída fica no registro`, opcoesDeTeste, async (t) => {
+    const m = await cicloCom({ modo });
+    t.diagnostic(`Pi ${VERSAO} ${JSON.stringify(m)}`);
+    // Pedidos: a leitura, e quatro vezes o anúncio; depois de cada um dos três primeiros, o pedido refeito com a mesma leitura.
+    assert.deepEqual(m, {
+      encerramento: 'assentou', ultimoTexto: ANUNCIO, pedidos: 8, comToolChoice: modo === 'obrigar' ? 3 : 0,
+      rodaram: 4, intervencoes: [1, 1, 1], saidas: [[false, 'texto-repetido', 3, 3, ANUNCIO]],
+    });
+  });
+
+  test(`${modo}, chamada inútil e anúncio em ciclo, só com o teto do turno: depois de dez intervenções a extensão para de refazer, o anúncio chega à pessoa e a saída fica no registro`, opcoesDeTeste, async (t) => {
+    const m = await cicloCom({ modo, repetidas: 0 });
+    t.diagnostic(`Pi ${VERSAO} ${JSON.stringify(m)}`);
+    // Pedidos: a leitura, e onze vezes o anúncio; depois de cada um dos dez primeiros, o pedido refeito com a mesma leitura.
+    assert.deepEqual(m, {
+      encerramento: 'assentou', ultimoTexto: ANUNCIO, pedidos: 22, comToolChoice: modo === 'obrigar' ? 10 : 0,
+      rodaram: 11, intervencoes: Array(10).fill(1), saidas: [[false, 'teto-do-turno', 10, 10, ANUNCIO]],
+    });
   });
 }

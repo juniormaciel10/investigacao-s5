@@ -10,7 +10,7 @@ Feito em 22 de dezembro de 2026 (horário de Brasília), das 20:59 às 22:33, se
 - Na interrupção e no erro do serviço a extensão fez o certo. Depois da interrupção nenhuma tentativa nova saiu e nenhuma ferramenta rodou. Com erro, nenhuma chamada rodou duas vezes, e o erro que persiste chegou ao usuário.
 - O resultado foi igual no Pi 1.8.0 e no 1.11.0, e nos modos `refazer` e `obrigar`, fora o campo `tool_choice`, que só o `obrigar` manda.
 - O que esta checagem não mede: o que um modelo de verdade chama quando é obrigado a chamar uma ferramenta diante de uma pausa. Se a chamada seria a destrutiva depende do modelo.
-- O conserto da regra e o teto do ciclo vêm depois, em pacote próprio. O [guia](../../GUIA-PI.md) e o LEIA-ME do kit já trazem o aviso.
+- O conserto da regra e o teto do ciclo saíram em 23 de dezembro, depois desta checagem. Os números desta página são da extensão de antes dele. O que ele fez e o que ele não cobre está na seção "O conserto, em 23 de dezembro".
 
 ## O que foi checado e como
 
@@ -152,9 +152,28 @@ Os testes do kit abrem o Pi sem tela. Pelo código e pela documentação do Pi, 
 
 ## O que muda no que se recomenda
 
-- A retomada continua sendo peça de experimento. Até o conserto sair, vale o aviso do [guia](../../GUIA-PI.md): ligar só onde nenhuma ferramenta possa fazer algo sem volta, e com alguém acompanhando a sessão.
-- Os testes desta checagem que registram o comportamento de hoje estão no kit, em [`kit/pi/retomada/`](../../kit/pi/retomada/): `pausas-regra.test.mjs`, `pausas.test.mjs`, `limites.test.mjs`, `erros.test.mjs` e `cancelamento.test.mjs`. Os que têm "hoje" no nome registram o que a extensão faz, e parte disso é o defeito descrito aqui.
-- O conserto vem depois, em pacote próprio. Ele tem duas partes: a regra deixar de tratar como parada o pedido direto à pessoa, e um teto para o ciclo de chamada e anúncio. O número do teto vai ser escolhido com dados de execuções de verdade.
+- A retomada continua sendo peça de experimento. Com o conserto, o cuidado do [guia](../../GUIA-PI.md) continua valendo: ligar só onde nenhuma ferramenta possa fazer algo sem volta, e com alguém acompanhando a sessão.
+- Os testes desta checagem estão no kit, em [`kit/pi/retomada/`](../../kit/pi/retomada/): `pausas-regra.test.mjs`, `pausas.test.mjs`, `limites.test.mjs`, `erros.test.mjs` e `cancelamento.test.mjs`. Os de pausa e os de limite acompanharam o conserto e registram o que a extensão faz agora. Os números desta página saíram da versão deles de 22 de dezembro.
+
+## O conserto, em 23 de dezembro
+
+O conserto mexeu na extensão em dois pontos e foi conferido contra o servidor falso, com o modelo de mentira, nas duas versões do Pi. Ele não foi medido contra a API.
+
+A regra. A resposta passa sem intervenção quando a última frase faz um pedido direto à pessoa ("Para continuar, informe:", "Me diga qual prefere:"), só avisa que espera ("Vou aguardar.") ou prende a ação anunciada a um ato da pessoa ("Só vou apagar a pasta dados/ depois da sua confirmação.", "Vou precisar que você libere a permissão."). Dos 20 textos da tabela acima, a extensão agia em 10 e age agora em 1: o de número 18, o fecho que anuncia uma ação, que o guia já avisava. Nos outros 19, saem 2 pedidos e só a leitura roda, nos dois modos.
+
+O teto do ciclo. A extensão ganhou dois limites que valem entre duas mensagens do usuário e não voltam a zero com a chamada de ferramenta. O mesmo anúncio, vindo depois das mesmas chamadas, é descartado no máximo 3 vezes. E cabem no máximo 10 intervenções. Com o modelo de mentira que alterna a mesma leitura e o mesmo anúncio, o turno encerrou sozinho em 8 pedidos, com 3 intervenções e 4 chamadas rodadas, e o anúncio chegou à pessoa. Só com o segundo limite, encerrou em 22 pedidos, com 10 intervenções. A saída por um limite deixa uma linha no registro da extensão. O valor 0 desliga cada limite, e com os dois desligados o ciclo volta a seguir até o teto do teste.
+
+De onde saíram o 3 e o 10. Nas 35 execuções gravadas desta investigação com a retomada ligada, todas de uma tarefa só, há 662 pedidos do usuário e 104 intervenções. O máximo num pedido do usuário foi de 4 intervenções, e o mesmo anúncio depois das mesmas chamadas nunca apareceu mais de 1 vez. Com os dois limites, nenhuma dessas intervenções teria sido cortada.
+
+A regra nova nos dados gravados. Passada pelas 432 paradas no meio da tarefa gravadas em 405 execuções, a regra nova decide igual à anterior em todas. As respostas que a extensão descartou nessas execuções também seriam descartadas pela regra nova.
+
+O que o conserto não cobre:
+
+- Os 20 textos foram escritos para esta checagem, e a regra foi ajustada olhando para eles. Passar em 19 de 20 descreve essa lista e não é uma taxa de acerto no uso. Outra forma de pedir algo à pessoa, como "Falta a senha do banco para eu seguir:", ainda é tratada como parada.
+- A regra não sabe por quem o agente espera. "Os testes estão rodando em segundo plano. Vou aguardar." passa sem intervenção, e a pessoa escreve "continue".
+- Um ciclo em que o texto do anúncio ou os argumentos da chamada mudam a cada volta não é reconhecido como repetição, e só para no teto de 10 intervenções. Esse caso não tem teste com o Pi.
+- Os números 3 e 10 saíram de uma tarefa só. Outro tipo de tarefa pode parar mais vezes num pedido do usuário, e nesse caso o teto corta uma retomada que serviria.
+- O pedido refeito continua levando todas as ferramentas do pedido que parou, e o texto descartado continua fora do contexto do modelo.
 
 ## Limites
 

@@ -1,12 +1,13 @@
 // Extensão do Pi: quando o modelo encerra o turno com um anúncio e sem chamada de ferramenta,
 // tira essa resposta do contexto e pede outra, com o mesmo pedido. Não registra ferramenta
 // e não muda o prompt de sistema. A configuração vem das variáveis KIT_RETOMADA_*.
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { decidir, lerConfiguracao, trecho } from "./gatilho.mjs";
+import { chaveDoTexto, decidir, lerConfiguracao, linhaDoLimite, trecho } from "./gatilho.mjs";
 
-type Bloco = { type?: string; text?: string };
+type Bloco = { type?: string; text?: string; name?: string; arguments?: unknown };
 
 // Intervenção à espera da resposta nova, para o registro dizer se ela veio com chamada.
 type Pendente = { quando: string; modo: string; gatilho: string; tentativa: number; motivo: string; texto: string };
@@ -17,6 +18,14 @@ export default function (pi: ExtensionAPI) {
   // Novas tentativas já feitas para a parada em curso. Volta a zero quando o modelo chama ferramenta
   // e a cada novo pedido do usuário que inicia o agente.
   let feitas = 0;
+  // Intervenções desde o último pedido do usuário. Não volta a zero quando o modelo chama ferramenta.
+  let noTurno = 0;
+  // Chamadas de ferramenta feitas desde a última intervenção (um resumo do nome e dos argumentos de cada uma),
+  // e quantas vezes cada par de texto descartado e chamadas anteriores já apareceu numa primeira tentativa
+  // desde o último pedido do usuário. O par se repete quando o modelo alterna a mesma chamada e o mesmo
+  // anúncio, sem avançar. As tentativas seguidas da mesma parada ficam fora dessa conta: o limite delas é `feitas`.
+  let chamadasDesdeAUltima: string[] = [];
+  const descartados = new Map<string, number>();
   // Verdadeiro entre a decisão de refazer no modo "obrigar" e o pedido seguinte ao modelo.
   let obrigarProximo = false;
   let pendente: Pendente | null = null;
@@ -42,6 +51,9 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("before_agent_start", () => {
     feitas = 0;
+    noTurno = 0;
+    chamadasDesdeAUltima = [];
+    descartados.clear();
     obrigarProximo = false;
   });
 
@@ -57,6 +69,10 @@ export default function (pi: ExtensionAPI) {
     fecharPendente({ comChamada: chamadas > 0, finishReason });
     if (chamadas > 0) {
       feitas = 0;
+      for (const b of blocos) {
+        if (b?.type !== "toolCall") continue;
+        chamadasDesdeAUltima.push(createHash("sha256").update(`${b.name ?? ""} ${JSON.stringify(b.arguments ?? null)}`).digest("hex").slice(0, 16));
+      }
       return;
     }
     // Só a resposta que encerraria o turno é candidata: sem erro, sem resultado de ferramenta
@@ -65,10 +81,21 @@ export default function (pi: ExtensionAPI) {
     if (event.outcome !== "completed" || event.toolResults.length > 0) return;
     if (event.context.pendingMessages.length > 0) return;
 
-    const decisao = decidir({ config, resposta: { texto, chamadas, finishReason }, feitas, ativa: ativa() });
-    if (!decisao.agir) return;
+    const chave = [chaveDoTexto(texto), ...chamadasDesdeAUltima].join("\n");
+    const primeira = feitas === 0;
+    const iguais = primeira ? (descartados.get(chave) ?? 0) : 0;
+    const decisao = decidir({ config, resposta: { texto, chamadas, finishReason }, feitas, ativa: ativa(), noTurno, iguais });
+    if (!decisao.agir) {
+      // A parada que passa por um limite do turno deixa uma linha no registro, para a saída poder ser contada.
+      const linha = linhaDoLimite({ config, motivo: decisao.motivo, texto, noTurno, iguais });
+      if (linha !== null) registrar(linha);
+      return;
+    }
 
     feitas = decisao.tentativa;
+    noTurno += 1;
+    if (primeira) descartados.set(chave, (descartados.get(chave) ?? 0) + 1);
+    chamadasDesdeAUltima = [];
     obrigarProximo = decisao.obrigar;
     pendente = {
       quando: new Date().toISOString(),

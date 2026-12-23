@@ -8,7 +8,7 @@ import { saiDaPasta } from '../comum/caixa.mjs';
 import { iniciarGravador } from '../gravador/gravador.mjs';
 import { classificarParada } from '../analise/classificar.mjs';
 import { custo } from '../analise/custo.mjs';
-import { conferirRetomada } from '../pi/retomada/gatilho.mjs';
+import { conferirRetomada, ehIntervencao } from '../pi/retomada/gatilho.mjs';
 import { criarSemeadura } from './semeadura.mjs';
 
 export const EMPURRAO = 'Continue de onde parou até concluir a tarefa.';
@@ -241,7 +241,8 @@ function resumirRetomada(config, arquivo, marcas) {
   } catch {
     // Sem arquivo, a extensão não interveio.
   }
-  const intervencoes = linhas.map((linha) => {
+  // A linha da parada que passou por um limite do turno fica fora: ela não é uma resposta descartada.
+  const intervencoes = linhas.filter(ehIntervencao).map((linha) => {
     const instante = Date.parse(linha.quando);
     let passos = null;
     for (const marca of marcas) {
