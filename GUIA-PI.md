@@ -17,7 +17,7 @@ O problema que deu origem a tudo: numa tarefa longa, a resposta do modelo termin
 | (a) Usar a Responses, com o raciocínio devolvido | Menos paradas numa conversa que já acumulou paradas | Resposta sem chamada em 24 de 100 reenvios no estado mais forte, contra 91 de 100 pela Chat Completions | Protege em parte. Em execuções inteiras, 7 de 18 pararam, contra 15 de 18 sem o raciocínio, e a soma das paradas não caiu |
 | (b) Tirar o pedido de resumo do raciocínio | A espera de 30 segundos antes de a resposta começar | Nenhuma espera em 668 respostas sem o resumo, contra 6 em 553 com ele, em 24 execuções inteiras no esforço `high`. Nos outros quatro níveis, por reenvio, nenhuma em 680 sem o resumo | O Pi deixa de mostrar o texto do pensamento do modelo. A configuração precisa de uma entrada para cada nível de esforço usado |
 | (c) Trocar o "continue" por um texto que corrige | Paradas seguidas, uma depois de cada "continue" | Resposta sem chamada em 17 de 100 reenvios com o texto no último pedido de continuar, contra 181 de 200 com o "continue" | Perde força se for repetido: 34 de 100 com o texto em todos os pedidos de continuar. Medido pela Chat Completions |
-| (d) Retomada do kit, no modo `obrigar` | A parada deixa de chegar a quem usa | Nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a retomada | Medida pela Chat Completions, no esforço `high`, com paradas plantadas e sem terminal, com o Pi 1.8.0. É peça de experimento e é opcional |
+| (d) Retomada do kit, no modo `obrigar` | A parada deixa de chegar a quem usa | Nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a retomada | Medida pela Chat Completions, no esforço `high`, com paradas plantadas e sem terminal, com o Pi 1.8.0. É peça de experimento e é opcional. Ela também age em algumas pausas legítimas: leia o aviso do bloco (d) antes de ligar |
 | (e) Não mandar `presence_penalty` nem `top_p` com os padrões da OpenAI | Pedido recusado com erro 400 | `presence_penalty: 0` e `top_p: 1` deram 400 nos três modelos sondados | O Pi não manda nenhum dos dois. O cuidado é não acrescentar |
 | (f) Manter o nível `off` no mapa de níveis | O nível desligado do Pi passa a mandar `none` | Com `none`, 0 tokens de raciocínio no `S5` e no `S5-nano` | Entre `high` e `xhigh` não apareceu diferença que se sustente nas paradas. O nível `max` do Pi só vale num modelo que tenha `max` no mapa |
 | (g) Cerca do kit | Chamadas das ferramentas de arquivo que saem da pasta de trabalho | Antes da trava, em 3 das 260 execuções com o Pi o modelo saiu da pasta da tarefa | Não cobre `bash` nem `powershell`, e não isola o sistema. Com o Pi 1.11.0, use o kit de 22 de dezembro em diante |
@@ -103,7 +103,7 @@ Você encerrou a resposta sem chamar nenhuma ferramenta. Não anuncie o que vai 
 
 ## (d) A retomada do kit
 
-A retomada é uma extensão do Pi que está no kit. Quando o modelo escreve que vai fazer o próximo passo e encerra o turno sem chamar ferramenta, ela tira essa resposta do contexto e faz o Pi pedir de novo, até 3 vezes. No modo `obrigar`, o pedido refeito leva `tool_choice: "required"`, um campo que obriga a resposta a trazer uma chamada de ferramenta. Os outros pedidos não levam o campo.
+A retomada é uma extensão do Pi que está no kit. Quando o modelo escreve que vai fazer o próximo passo e encerra o turno sem chamar ferramenta, ela tira essa resposta do contexto e faz o Pi pedir de novo, até 3 vezes seguidas. No modo `obrigar`, o pedido refeito leva `tool_choice: "required"`, um campo que obriga a resposta a trazer uma chamada de ferramenta. Os outros pedidos não levam o campo.
 
 Com o Pi instalado, a partir da pasta `kit/`:
 
@@ -120,12 +120,25 @@ O que a extensão trata como parada: texto vazio, texto que termina em dois pont
 - Uma parada que traga uma pergunta, ou que junte na última frase um anúncio e um aviso de espera, passa sem intervenção. O usuário escreve "continue", como faria sem a extensão.
 - No modo `obrigar`, o `tool_choice` vai só no primeiro envio do pedido refeito. Se o serviço responder com erro e o Pi repetir esse pedido, a repetição sai sem o campo.
 
+Aviso de 22 de dezembro. Uma checagem da extensão contra o servidor que imita a API, com 20 textos de pausa legítima, mostrou que a lista acima está incompleta. A extensão agiu em 10 dos 20, nas duas versões do Pi e nos dois modos. Além das duas formas já avisadas, ela tratou como parada:
+
+- um pedido de login ou de código que termina em dois pontos ou em "Vou aguardar.";
+- uma confirmação de ação sem volta escrita como aviso ("Isto não tem volta. Só vou apagar a pasta dados/ depois da sua confirmação.");
+- um pedido de escolha terminado em dois pontos;
+- um aviso de que não conseguiu, seguido de um pedido ao usuário ("Vou precisar que você libere a permissão.").
+
+Nesses casos a resposta sai do contexto e o pedido é refeito. No modo `obrigar`, uma ferramenta roda antes de a pessoa responder. O pedido refeito leva todas as ferramentas que o Pi carregou. Com o comando acima isso inclui o terminal, e o Pi não pede aprovação antes de rodar uma ferramenta. O texto descartado continua na tela, e o modelo não o recebe mais.
+
+A checagem mostrou também que o limite de 3 vale só para paradas seguidas. A contagem volta a zero a cada chamada de ferramenta: um modelo que alterne anúncio e chamada é retomado sem limite, até a pessoa interromper.
+
+Até o conserto sair, ligue a retomada só onde nenhuma ferramenta possa fazer algo sem volta, e com alguém acompanhando a sessão. O resultado da checagem, os testes e o conserto saem em pacote próprio.
+
 O que foi medido, em execuções inteiras de uma cadeia de 30 passos, com parada plantada depois de cada um dos 18 primeiros:
 
 - Modo `obrigar`: nenhuma das 12 execuções teve parada que chegasse ao usuário, contra 10 de 12 sem a retomada. O modelo parou 20 vezes, e a extensão desfez as 20 na primeira tentativa.
 - Modo `refazer`, sem o `tool_choice`: 8 das 12 execuções ainda tiveram pelo menos uma parada, e de 58 pedidos refeitos, 12 vieram com chamada.
 
-Em que condições: as paradas dos 18 primeiros passos foram plantadas, escritas para o experimento. Foi uma tarefa só, mecânica, com contexto pequeno. As execuções foram pela Chat Completions, no esforço `high`. Pela Responses, a retomada só foi conferida contra o servidor que imita a API, e a soma dos blocos (a) e (d) não foi medida contra a API. Na bancada o modelo não tem terminal, e no uso real o agente costuma ter um. A retomada desde o começo da conversa, sem paradas plantadas, ainda não foi medida. O resultado apresenta a extensão como peça de experimento, e este guia também.
+Em que condições: as paradas dos 18 primeiros passos foram plantadas, escritas para o experimento. Foi uma tarefa só, mecânica, com contexto pequeno. As execuções foram pela Chat Completions, no esforço `high`. Pela Responses, a retomada só foi conferida contra o servidor que imita a API, e a soma dos blocos (a) e (d) não foi medida contra a API. Essa medida, com o Pi 1.11.0, tem [pré-registro](resultados/volta-8/retomada-pi-novo-pre-registro.md) publicado. Na bancada o modelo não tem terminal, e no uso real o agente costuma ter um. A retomada desde o começo da conversa, sem paradas plantadas, ainda não foi medida. O resultado apresenta a extensão como peça de experimento, e este guia também.
 
 A regra que decide o que é parada mudou em três pontos em 22 de dezembro, depois dessa medida. Passada pelas 295 paradas gravadas nas execuções da investigação, a regra nova decide igual à antiga em todas. A extensão funciona igual no Pi 1.8.0 e no 1.11.0: os testes do kit passam nas duas versões, contra o servidor que imita a API. Resultados: [retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md) e [o kit com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md). Detalhes da extensão: [LEIA-ME do kit](kit/pi/LEIA-ME.md#retomada).
 
@@ -164,7 +177,7 @@ A cerca tinha um furo que só aparece com o Pi 1.11.0: um link que já exista de
 - As paradas plantadas no histórico foram escritas para o experimento. Na bancada o modelo não tem terminal. O Pi roda com seis ferramentas de arquivo.
 - O reenvio mede uma resposta. Ele não diz como anda uma execução inteira. Cada taxa por reenvio vale para a conversa de onde o pedido saiu. No ponto mais medido, é uma conversa de base só por modelo em cada condição.
 - A retomada e o texto que corrige foram medidos pela Chat Completions. Quem segue o bloco (a) e passa para a Responses usa esses dois ajustes numa combinação que não foi medida contra a API.
-- O gatilho da retomada foi escrito olhando as paradas que a investigação já tinha visto. Em outro tipo de tarefa ele pode deixar passar paradas de outra forma ou agir onde não deve. `tool_choice: "required"` obriga uma chamada mesmo quando o certo seria responder.
+- O gatilho da retomada foi escrito olhando as paradas que a investigação já tinha visto. Em outro tipo de tarefa ele pode deixar passar paradas de outra forma ou agir onde não deve. `tool_choice: "required"` obriga uma chamada mesmo quando o certo seria responder. A checagem de 22 de dezembro achou formas de pausa legítima em que ele age, e elas estão no aviso do bloco (d).
 - Na medida do Pi sem o resumo, as execuções inteiras são um teste de integração: nenhum problema em 12 ainda admite que até cerca de um quarto das execuções tenha problema.
 - As taxas da segunda medida da espera não valem como frequência da espera no uso. O `S5-br-sp` não entrou nela.
 - A sonda dos campos de amostragem foi um pedido por valor e por modelo, num horário só.
@@ -176,7 +189,7 @@ A cerca tinha um furo que só aparece com o Pi 1.11.0: um link que já exista de
 
 - Resumo, com todas as tabelas: [README](README.md).
 - Configuração e compatibilidade: [compatibilidade](resultados/volta-1/compatibilidade-resultado.md) e [campos de amostragem](resultados/volta-1/amostragem-resultado.md). Paradas no histórico e o texto que corrige: [histórico semeado](resultados/volta-1/historico-semeado-resultado.md).
-- Retomada: [retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md). Raciocínio devolvido: [por reenvio](resultados/volta-3/raciocinio-devolvido-resultado.md) e [em execuções inteiras](resultados/volta-4/semeadura-resultado.md).
+- Retomada: [retomada em execuções inteiras](resultados/volta-2/retomada-resultado.md). O aviso do bloco (d) vem de uma checagem de 22 de dezembro contra o servidor que imita a API, que ainda não tem página de resultado. Raciocínio devolvido: [por reenvio](resultados/volta-3/raciocinio-devolvido-resultado.md) e [em execuções inteiras](resultados/volta-4/semeadura-resultado.md).
 - Resumo do raciocínio e espera: [o Pi sem o resumo](resultados/volta-5/sem-resumo-resultado.md), [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md) e [os outros níveis de esforço](resultados/volta-7/niveis-2-resultado.md).
 - O kit com o Pi 1.11.0: [conferência](resultados/volta-7/kit-pi-1.11-resultado.md). O texto de sistema do Pi mais novo: [conferência por reenvio](resultados/volta-7/texto-de-sistema-resultado.md) e [segunda rodada, em outras conversas](resultados/volta-7/texto-de-sistema-2-resultado.md).
 - Trechos de configuração e extensões: [LEIA-ME do kit](kit/pi/LEIA-ME.md).

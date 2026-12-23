@@ -49,7 +49,7 @@ Opções:
                          uma parada e uma mensagem de continuar depois de cada passo de "ciclos" (por exemplo
                          {"ponto":19,"ciclos":[1,2,3]} ou {"ponto":19,"ciclos":"1-18","semRaciocinio":"depoisDoPonto"});
                          com "ciclos", só nas tarefas t1 e t8; só com "semRaciocinio":true, em qualquer tarefa;
-                         pede o gravador ligado e não combina com --prefixo nem --retomada
+                         pede o gravador ligado e não combina com --prefixo; com --retomada, o pedido refeito também sai semeado
   --mensagem-de-continuar <texto>
                          texto mandado ao agente depois de cada parada, no lugar da mensagem fixa de continuar
   --retomada <json>      liga a extensão de retomada do Pi: quando o modelo encerra o turno com um anúncio,
@@ -139,7 +139,6 @@ function conferirSemeadura(c) {
   if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new TypeError('bancada: semeadura tem de ser um objeto { ponto, ciclos, semRaciocinio }.');
   if (!c.gravar) throw new RangeError('bancada: semeadura só vale com o gravador ligado.');
   if (c.prefixo !== undefined) throw new RangeError('bancada: semeadura não combina com prefixo.');
-  if (c.retomada !== undefined) throw new RangeError('bancada: semeadura não combina com retomada.');
   let ciclos = s.ciclos ?? [];
   if (typeof ciclos === 'string') {
     const intervalo = /^(\d+)-(\d+)$/.exec(ciclos);
@@ -329,7 +328,9 @@ async function carregarMotor(camada) {
  * que percorre a cadeia sem nenhum pedido semeado, com ciclos pedidos, sai como falha de infraestrutura,
  * com o motivo "semeadura-sem-ponto". Execução em que, depois do primeiro pedido semeado, algum pedido de
  * cadeia veio sem a gravação do passo P (pedidosSemOPonto maior que zero) sai como falha de
- * infraestrutura, com o motivo "semeadura-perdeu-o-ponto". Não combina com prefixo nem com retomada.
+ * infraestrutura, com o motivo "semeadura-perdeu-o-ponto". Não combina com prefixo. Com retomada, a extensão
+ * age desde o primeiro pedido, e o pedido que ela refaz passa pela mesma transformação: do ponto em diante ele
+ * também leva as paradas plantadas.
  * Ferramentas da tarefa: quando a entrada da tarefa em tarefas/registro.mjs traz `ferramentas` e a lista não
  * vem vazia, a bancada liga essas ferramentas ao agente. O estado delas fica em <execução>/estado-da-tarefa.json
  * e o registro das chamadas em <execução>/registro/ferramentas-da-tarefa.jsonl. No agente mínimo, a lista vai ao

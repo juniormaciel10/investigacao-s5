@@ -638,7 +638,6 @@ test('semeadura errada é recusada antes de criar qualquer coisa', async (t) => 
   }
   await assert.rejects(com({ ponto: 4, ciclos: [1] }, { gravar: false }), /semeadura só vale com o gravador ligado/);
   await assert.rejects(com({ ponto: 4, ciclos: [1] }, { prefixo: { passos: 2, paradas: [] } }), /semeadura não combina com prefixo/);
-  await assert.rejects(com({ ponto: 4, ciclos: [1] }, { camada: 'pi', retomada: { modo: 'refazer' } }), /semeadura não combina com retomada/);
   for (const ponto of [0, 8, 9, -1, 2.5, '4']) {
     await assert.rejects(com({ ponto, ciclos: [1] }), /semeadura\.ponto tem de ser um inteiro de 1 até o número de passos da tarefa menos um/, String(ponto));
   }

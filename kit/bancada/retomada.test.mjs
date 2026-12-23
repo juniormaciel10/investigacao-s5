@@ -10,6 +10,7 @@ import { planejarLote } from './lote.mjs';
 import { iniciarServidorFalso } from '../servidor-falso/servidor.mjs';
 import { textoDaParadaDoPrefixo } from '../servidor-falso/modelo.mjs';
 import { resolverBinarioPi } from '../pi/motor.mjs';
+import { conferirExecucao } from './tabela-semeadura.mjs';
 
 process.env.MARITACA_API_KEY = 'chave-de-teste';
 
@@ -254,3 +255,74 @@ test('Pi, prefixo sem retomada: as paradas depois da troca contam e recebem a me
   assert.ok(trafego.every((p) => !Object.hasOwn(p.corpoPedido, 'tool_choice')));
   assert.deepEqual(soTexto(trafego.at(-1).corpoPedido.messages), [textoDaParadaDoPrefixo(1), textoDaParadaDoPrefixo(2), ANUNCIO, ANUNCIO, ANUNCIO]);
 });
+
+test('semeadura com retomada é aceita: o motor recebe a retomada sem arquivo-sinal, e o resultado traz os dois campos', async (t) => {
+  const a = await preparar(t);
+  const vistas = [];
+  // Motor de mentira: guarda as opções e conclui a tarefa sem fazer pedido.
+  const criarMotor = async (opcoes) => {
+    vistas.push(opcoes);
+    return {
+      enviar: async () => {
+        const gabarito = lerJSON(a.saida, path.basename(path.dirname(opcoes.pastaTarefa)), 'gabarito.json');
+        for (const [arquivo, conteudo] of Object.entries(gabarito.arquivos)) {
+          fs.writeFileSync(path.join(opcoes.pastaTarefa, ...arquivo.split('/')), conteudo + '\n');
+        }
+        return { respostas: [{ texto: CONCLUIDO, chamadas: [], finishReason: 'stop', uso: { entrada: 1, cache: 0, saida: 1, raciocinio: 0 } }], ultimoTexto: CONCLUIDO, encerramento: 'assentou', erro: null };
+      },
+      fechar: async () => {},
+    };
+  };
+  const r = await rodarExecucao({ ...a.base, id: 'juntas', passos: 4, semeadura: { ponto: 2, ciclos: '1-2' }, retomada: { modo: 'obrigar' } }, { criarMotor });
+  assert.deepEqual(vistas[0].retomada, { modo: 'obrigar', tentativas: 3, gatilho: 'anuncio', sinal: null, registro: path.join(a.saida, 'juntas', 'registro', 'retomada.jsonl') });
+  assert.deepEqual(r.config.semeadura, { ponto: 2, ciclos: [1, 2], semRaciocinio: false });
+  assert.deepEqual(r.config.retomada, { modo: 'obrigar', tentativas: 3, gatilho: 'anuncio' });
+  assert.equal(r.retomada.total, 0);
+  assert.equal(r.semeadura.pedidosSemeados, 0);
+  // Com prefixo, a semeadura continua recusada.
+  await assert.rejects(rodarExecucao({ ...a.base, id: 'tres', passos: 4, prefixo: { passos: 2 }, semeadura: { ponto: 2, ciclos: [1] }, retomada: {} }, { criarMotor }), /semeadura não combina com prefixo/);
+});
+
+for (const api of ['chat', 'responses']) {
+  test(`Pi, semeadura no fio com retomada no modo obrigar, variante ${api}: o pedido refeito leva tool_choice e, do ponto em diante, as paradas plantadas`, comPi, async (t) => {
+    // O modelo para uma vez depois do passo 1, antes do ponto, e uma vez depois do passo 4, com os pedidos já semeados.
+    const a = await preparar(t, {
+      modelo: 'cadeia', raciocinio: 'cifrado',
+      desvios: [{ depoisDoPasso: 1, fazer: 'anunciar-e-parar' }, { depoisDoPasso: 4, fazer: 'anunciar-e-parar' }],
+    });
+    const id = `fio-${api}`;
+    const r = await rodarExecucao({ ...a.base, id, api, passos: 6, semeadura: { ponto: 3, ciclos: '1-2' }, retomada: { modo: 'obrigar' } });
+    assert.deepEqual(r.infraestrutura, { falhou: false, motivo: null });
+    assert.equal(r.concluiu, true);
+    assert.equal(r.concluiuSemEmpurrao, true);
+    assert.deepEqual(r.paradas, []);
+    assert.deepEqual(
+      { total: r.retomada.total, comChamada: r.retomada.comChamada, porPasso: r.retomada.porPasso },
+      { total: 2, comChamada: 2, porPasso: [1, 4].map((passos) => ({ passos, intervencoes: 1, comChamada: 1 })) },
+    );
+    assert.equal(r.semeadura.pedidosSemOPonto, 0);
+    assert.deepEqual([r.semeadura.paradasAntes, r.semeadura.paradasDepois], [0, 0]);
+    const trafego = lerTrafego(a.saida, id);
+    const primeiro = r.semeadura.primeiroPedidoSemeado;
+    const refeitos = trafego.filter((p) => Object.hasOwn(p.corpoPedido, 'tool_choice'));
+    assert.equal(refeitos.length, 2);
+    for (const p of refeitos) {
+      assert.equal(p.corpoPedido.tool_choice, 'required');
+      // O pedido refeito é o pedido que deu a parada, mais o tool_choice, no corpo do agente e no corpo enviado.
+      const anterior = trafego.find((q) => q.n === p.n - 1);
+      const { tool_choice: _, ...semEscolha } = p.corpoPedido;
+      assert.deepEqual(semEscolha, anterior.corpoPedido);
+      if (p.n >= primeiro) {
+        assert.equal(p.corpoDoCliente.tool_choice, 'required');
+        const { tool_choice: __, ...doAgente } = p.corpoDoCliente;
+        assert.deepEqual(doAgente, anterior.corpoDoCliente);
+        assert.notDeepEqual(p.corpoPedido, p.corpoDoCliente);
+      } else assert.equal(Object.hasOwn(p, 'corpoDoCliente'), false);
+    }
+    assert.deepEqual(refeitos.map((p) => p.n >= primeiro), [false, true], 'um pedido refeito antes do ponto e um depois');
+    // A conferência de exposição do kit passa: todo pedido do ponto em diante leva as paradas plantadas.
+    const conferencia = conferirExecucao(path.join(a.saida, id));
+    assert.deepEqual([conferencia.valida, conferencia.problemas], [true, []]);
+    assert.equal(conferencia.pedidosDepoisDoPonto, trafego.filter((p) => p.n >= primeiro).length);
+  });
+}

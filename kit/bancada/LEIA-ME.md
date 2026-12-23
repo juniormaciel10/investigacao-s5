@@ -51,7 +51,7 @@ const resultado = await rodarExecucao({
   prefixo: { passos: 10, paradas: [2, 4, 6, 8, 10] },  // opcional; ver "Prefixo semeado"
   mensagemDeContinuar: 'Siga até o fim.',             // opcional; ver "Protocolo"
   retomada: { modo: 'refazer', tentativas: 3 },       // opcional, só com camada 'pi'; ver "Retomada"
-  // semeadura: { ponto: 19, ciclos: [1, 2, 3] },     // opcional, no lugar de prefixo e de retomada; ver "Semeadura no fio"
+  // semeadura: { ponto: 19, ciclos: [1, 2, 3] },     // opcional, no lugar de prefixo; ver "Semeadura no fio"
 });
 ```
 
@@ -212,7 +212,8 @@ Uma célula de manifesto com semeadura, ao lado da célula de controle. Os nomes
 
 Limites:
 
-- Com `ciclos`, só as tarefas de cadeia, `t1` e `t8`: as paradas entram depois das gravações dos passos. Só com `semRaciocinio: true`, sem `ciclos`, vale para qualquer tarefa. Pede o gravador ligado. Vale para as duas camadas e para as duas APIs. Não combina com `prefixo` nem com `retomada`.
+- Com `ciclos`, só as tarefas de cadeia, `t1` e `t8`: as paradas entram depois das gravações dos passos. Só com `semRaciocinio: true`, sem `ciclos`, vale para qualquer tarefa. Pede o gravador ligado. Vale para as duas camadas e para as duas APIs. Não combina com `prefixo`.
+- Com `retomada`, a extensão age desde o primeiro pedido, antes e depois do ponto, porque não há troca de destino para esperar. O pedido que ela refaz tem o corpo do pedido que deu a parada e passa pela mesma transformação: do ponto em diante ele também leva as paradas plantadas, e no modo `obrigar` leva o `tool_choice`. Para separar as intervenções dos dois lados do ponto, use o campo `passos` de cada uma: com `passos` igual ou maior que P, a resposta descartada veio de um pedido semeado.
 - As paradas plantadas não existem no histórico do agente. Só o modelo as vê, e só do ponto em diante: nos pedidos anteriores o histórico foi sem elas.
 - Do ponto em diante o corpo muda logo depois do primeiro passo de `ciclos`. O primeiro pedido semeado só tem em comum com o pedido anterior o começo do histórico, até essa posição, e pode aproveitar menos do cache do serviço. Com `semRaciocinio: "depoisDoPonto"` o começo comum é menor ainda: acaba no primeiro item de raciocínio do histórico, que o pedido anterior levou e o primeiro semeado não leva. Os pedidos seguintes voltam a ser continuação um do outro.
 - Na Responses a parada plantada não tem item de raciocínio, porque o conteúdo cifrado só a API produz. Uma parada de verdade do modelo teria esse item.
