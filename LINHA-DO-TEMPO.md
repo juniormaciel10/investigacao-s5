@@ -239,3 +239,18 @@ Cada passo da investigação, do mais antigo ao mais novo. Horários de Brasíli
 | 22:59 | O revisor aprova o pacote, sem achado que bloqueie, com cinco notas. Quatro são da letra do pré-registro e entram antes de ele ser enviado: no lote incompleto os casos valem para os pares que ficaram, e o resultado diz quantos entraram; com veto, o resultado dá o caso e o veto juntos; a previsão da célula de controle ganha um número; e um pedido refeito recusado com outro status fica como falha de infraestrutura. A quinta fica devida: a página de resultado da checagem da retomada e os testes dela |
 | 23:04 | O revisor aprova a diferença às 23:03, sem nota, e o pacote é enviado: o pré-registro do lote, antes de qualquer pedido, a mudança da bancada e o aviso da retomada |
 | 23:08 | Antes de a fumaça partir, a primeira das duas vias das contas, escrita a partir da letra do pré-registro, mostra um defeito nela. A intervenção indevida estava definida pelos 30 passos gravados, e a cadeia só termina com o arquivo final, gravado depois do passo 30. Uma parada entre os dois seria desfeita com razão e contada como indevida, o que vetaria a recomendação. A definição passa a pedir também o arquivo final gravado. O pré-registro é emendado e volta ao revisor, ainda sem nenhum pedido |
+| 23:11 | O revisor aprova a emenda às 23:10, sem nota, e ela é enviada, ainda antes de qualquer pedido |
+| 23:12 | A fumaça do lote parte: 5 execuções do `S5`, uma por célula, fora de qualquer conta |
+| 23:17 | A fumaça termina. As 5 execuções concluem a cadeia, todos os pedidos são aceitos, inclusive o pedido refeito com `tool_choice: "required"` pela Responses, e a conferência de exposição passa nas cinco células. Gasto estimado de R$ 0,07 |
+| 23:21 | O lote parte: 60 execuções, uma por vez, na ordem sorteada. Antes do primeiro pedido, as leituras de borda das contas ficam escritas. As contas são feitas duas vezes, por dois roteiros escritos em separado. Num ensaio contra o servidor que imita a API, os dois contavam de jeitos diferentes a parada em que a execução encerra por um teto: um contava essa parada, e o outro só as paradas que receberam a mensagem de continuar. Vale a letra do pré-registro, que pede a mensagem de continuar |
+
+## 23 de dezembro de 2026
+
+| Hora | O que aconteceu |
+|---|---|
+| 00:30 | O lote termina completo: as 60 execuções rodam, nenhuma fica inválida e nenhum pedido recebe 429. Gasto estimado de R$ 1,06, de um teto de R$ 4,00. A conferência de exposição passa nas 60, e as duas vias das contas dão os mesmos 395 números. Pela Chat Completions a retomada funcionou neste lote: 10 de 12 execuções com parada sem ela e nenhuma de 12 com ela. Pela Responses o benefício fica inconclusivo: 3 de 12 sem ela e nenhuma de 12 com ela, e o teste não separa as duas |
+| 00:32 | As quatro sondas da [rodada de reenvio](resultados/volta-8/nano-e-espera-pre-registro.md) partem e terminam: o `S5-nano` aceita os quatro casos do ponto P2 do kit |
+| 01:52 | As filas do `S5-nano` e do `S5` partem juntas, uma hora e vinte depois das sondas, por uma pausa do trabalho que não tem a ver com a medida |
+| 01:57 | As duas filas terminam, com 50 blocos cada e nenhum bloco interrompido |
+| 02:20 | A fila da espera de 30 segundos no `S5-br-sp` parte, depois das outras duas |
+| 02:31 | O [resultado](resultados/volta-8/retomada-pi-novo-resultado.md) do lote fica escrito, com a [tabela das 60 execuções](resultados/volta-8/retomada-pi-novo-execucoes.md). Junto com ele, a [checagem da retomada em pausas legítimas](resultados/volta-8/retomada-pausas-resultado.md) ganha página própria, os testes dela entram no kit, e o aviso da retomada passa a separar o que foi medido do que vem do código e da documentação do Pi |
