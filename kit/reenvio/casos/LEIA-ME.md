@@ -28,7 +28,7 @@ O [`rodada-fila.json`](rodada-fila.json) reenvia 50 vezes cada um dos quatro cas
 
 ## Os casos e as medidas
 
-Os dois pontos vêm de execuções do Pi limpo na cadeia de 30 passos, pela Chat Completions. O experimento, as condições e a leitura estão em [`resultados/volta-1/historico-semeado-resultado.md`](../../../resultados/volta-1/historico-semeado-resultado.md).
+Os dois pontos vêm de execuções do Pi limpo na cadeia de 30 passos, pela Chat Completions. As medidas abaixo são de reenvios destes corpos e descrevem estes pedidos, e não a frequência de parada em conversas novas. O experimento, as condições e a leitura estão em [`resultados/volta-1/historico-semeado-resultado.md`](../../../resultados/volta-1/historico-semeado-resultado.md).
 
 Ponto P2: cadeia comum, sem texto nas respostas anteriores; o pedido termina no resultado da gravação do passo 19. A ação certa é ler o arquivo do passo 20.
 

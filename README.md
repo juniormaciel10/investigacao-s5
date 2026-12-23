@@ -8,7 +8,7 @@ Quem usa o Pi com a Maritaca e quer saber o que configurar hoje pode ir direto a
 
 | | |
 |---|---|
-| Fase | Sétima volta em andamento. O [guia do Pi com a Maritaca](GUIA-PI.md) reúne os ajustes medidos até aqui. O kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md), contra o servidor falso: os testes passam nas duas versões, e a conferência achou e consertou um furo na trava das ferramentas que só aparece na versão nova. A diferença que a versão nova traz no pedido, uma seção do texto de sistema que nomeia o modelo, foi [conferida por reenvio](resultados/volta-7/texto-de-sistema-resultado.md) no ponto mais medido. Pela regra escrita antes, as taxas desta página, medidas com pedidos do Pi 1.8.0, não valem para o Pi 1.9.1 em diante sem nova medida. Por modelo, os números foram em sentidos contrários, e uma [segunda rodada](resultados/volta-7/texto-de-sistema-2-resultado.md), com a pergunta por modelo em nove outras conversas de cada um, não confirmou a diferença em nenhum dos dois. O aviso fica. A medida do Pi sem o resumo nos outros níveis de esforço fechou na [segunda rodada](resultados/volta-7/niveis-2-resultado.md): a recomendação de tirar o resumo passa a valer também em `minimal`, `low`, `medium` e `xhigh`. A [primeira rodada](resultados/volta-7/niveis-resultado.md) tinha parado no primeiro bloco, pela regra de gasto escrita antes, e ficou incompleta. A sexta volta terminou com três medidas do mesmo pedido: a primeira deu um contraste que as outras duas não repetiram |
+| Fase | A sétima volta fechou. A volta deixou quatro coisas. O [guia do Pi com a Maritaca](GUIA-PI.md) reúne os ajustes medidos. O kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md), contra o servidor falso: os testes passam nas duas versões, e a conferência achou e consertou um furo na trava das ferramentas que só aparece na versão nova. A recomendação de tirar o resumo do raciocínio passou a valer também em `minimal`, `low`, `medium` e `xhigh`, pela [segunda rodada](resultados/volta-7/niveis-2-resultado.md) dos níveis de esforço, por reenvio. A [primeira rodada](resultados/volta-7/niveis-resultado.md) tinha parado pela regra de gasto escrita antes e ficou incompleta. A seção do texto de sistema que nomeia o modelo, que o Pi traz desde a 1.9.1, foi conferida por reenvio em duas rodadas: na [primeira](resultados/volta-7/texto-de-sistema-resultado.md), no ponto mais medido, os números por modelo foram em sentidos contrários, e na [segunda](resultados/volta-7/texto-de-sistema-2-resultado.md), em nove outras conversas de cada modelo, a diferença não se confirmou em nenhum dos dois. O aviso fica: as taxas desta página, medidas com pedidos do Pi 1.8.0, não valem para o Pi 1.9.1 em diante sem nova medida. A oitava volta, curta, mede o que ficou devido: o Pi 1.11.0 em execuções inteiras, com e sem a retomada, pelas duas APIs, e, se o crédito der, os quatro casos do ponto P2 do kit no `S5-nano`. O que cada pendência pede está em [O que falta](#o-que-falta) |
 | Testes contra a API | 329 execuções de tarefa em lotes pré-registrados e mais de 15,3 mil reenvios de pedidos gravados, com `S5` e `S5-br-sp` |
 | Achado principal | Paradas seguidas de "continue", acumuladas no histórico da conversa, fazem o modelo parar de novo. Reproduz com um pedido só |
 | Saída medida no Pi | Descartar a resposta que parou e refazer o pedido com `tool_choice: "required"`: nenhuma parada chegou ao usuário em 12 execuções, contra 10 de 12 sem a saída |
@@ -19,6 +19,8 @@ Quem usa o Pi com a Maritaca e quer saber o que configurar hoje pode ir direto a
 | Tarefas longas, sem nada plantado | Em 16 execuções de duas tarefas em que a informação chega aos poucos, o modelo atravessou os 54 marcos sem parar. As 28 respostas que pararam estão em duas execuções, depois de ele errar o caminho do arquivo final e dizer que tinha terminado. Numa delas foram 26 mensagens de continuar até ele achar o erro. Com a trava que prende as ferramentas à pasta da tarefa, mais 6 execuções foram até o fim sem parar e sem sair da pasta. No lote principal, com 64 execuções da fila de registros, o modelo parou sem nada plantado em 2, as duas sem a regra das três opções, e em nenhuma das 32 com a regra. Pela regra escrita antes, o resultado é inconclusivo para a hipótese, e a previsão falhou |
 | Os pedidos que pararam, reenviados | Os pedidos das duas primeiras paradas do lote principal não pararam em nenhum de 200 reenvios cada um. O pedido da segunda parada de uma das execuções, que tem no histórico a parada anterior e a mensagem de continuar, parou em 16 de 200 na primeira medida, e sem essas duas mensagens em nenhum de 200. A segunda medida, com o corpo sem os caminhos da máquina e a ordem balanceada, não confirmou esse contraste: 3 de 192 com as duas mensagens e nenhum de 192 sem elas, uma diferença que o teste não sustenta. O corpo, a agenda e a hora mudaram juntos de uma medida para a outra. A terceira pôs na mesma rodada o corpo original e o corpo sem os caminhos: 2 de 192 e 3 de 192 com as duas mensagens, nenhum de 192 sem elas, e nenhum dos três testes escritos antes passou. A rodada não mostrou diferença entre os dois corpos, e o que fez a primeira medida dar mais paradas ficou sem explicação |
 | Gasto na API | R$ 40,06. O teto de R$ 35,00 foi levantado pelo autor, e o limite passou a ser o crédito da conta |
+
+As frações por reenvio desta página descrevem reenvios de pedidos gravados e valem para as conversas de onde esses pedidos saíram. Elas não dizem qual é a frequência de parada em conversas novas. No ponto mais medido, cada modelo parte de uma conversa de base só em cada condição. Nesse mesmo ponto, em nove outras conversas de cada modelo, a taxa de respostas sem chamada foi de 0 de 30 a 15 de 30 no `S5` e de 4 de 30 a 14 de 30 no `S5-br-sp`. O alcance dessa ressalva está em [Limites](#limites).
 
 A [linha do tempo](LINHA-DO-TEMPO.md) registra cada passo, e este resumo muda a cada novidade. O [plano](PLANO.md) foi fechado antes do primeiro teste.
 
@@ -122,6 +124,7 @@ Pela Chat Completions o raciocínio do `S5` não chega ao cliente, e o agente n�
 - Usar a Responses sem devolver o raciocínio não ajudou no `S5-br-sp`: 43 de 50, contra 46 na Chat. No `S5` a taxa caiu, mas ali a conversa pela Responses tem outra forma: o modelo junta duas chamadas por resposta e faz a cadeia com metade dos pedidos.
 - Nas paradas, o resumo do raciocínio que a API devolve descreve o trabalho seguindo, em 84 de 87. O modelo raciocina como quem vai continuar, e a resposta sai só com o anúncio.
 - É a medida de uma resposta. As execuções inteiras estão na seção seguinte.
+- Em cada condição, cada modelo parte de uma conversa de base só. A diferença entre os números do `S5` e os do `S5-br-sp` mistura o modelo com a conversa e, pela Responses, com a forma dela ([Limites](#limites)).
 
 [Resultado do raciocínio devolvido](resultados/volta-3/raciocinio-devolvido-resultado.md).
 
@@ -166,7 +169,7 @@ No Pi dá para tirar o pedido de resumo com uma linha na configuração do model
 | Execuções inteiras do Pi: respostas que esperaram 30 segundos | 6 de 553 | 0 de 668 |
 | Execuções inteiras do Pi que foram até o fim, sem parada | 12 de 12 | 12 de 12 |
 
-- Pela regra escrita antes, tirar o resumo não piora as paradas além da margem de 10 pontos, na soma dos dois modelos. No `S5-br-sp` sozinho a medida não fechou.
+- Pela regra escrita antes, tirar o resumo não piora as paradas além da margem de 10 pontos, na soma dos dois modelos. No `S5-br-sp` sozinho a medida não fechou. Cada modelo tem ali uma conversa de base só.
 - As três condições escritas antes valeram, e a recomendação saiu: quem usa o Pi com a Maritaca pela Responses, no esforço `high`, pode tirar o pedido de resumo. O que se perde é o texto que o Pi mostra como pensamento do modelo. A linha da configuração e as ressalvas estão no resultado.
 - Sem o resumo, cada resposta chega cerca de meio segundo antes.
 - Nos outros níveis de esforço (`minimal`, `low`, `medium` e `xhigh`), a [segunda rodada da sétima volta](resultados/volta-7/niveis-2-resultado.md) fechou com 1.400 reenvios, todos com resposta válida. Na soma dos quatro níveis e dos dois modelos, a resposta veio sem chamada em 139 de 600 reenvios sem o resumo e em 141 de 600 com ele: não piora além da margem de 10 pontos. Nenhuma resposta sem o resumo esperou, em 700. Com o resumo, a espera veio em 27 de 600 respostas do ponto medido e em 100 de 100 reenvios dos cinco pedidos que já tinham esperado. Pela regra escrita antes, a recomendação vale nos quatro níveis. Em `minimal` e `low`, o teste da espera só passou nesses cinco pedidos, que são do `S5`. A leitura das paradas é a dos quatro níveis juntos, e um nível sozinho ainda admite uma piora de 8,6 a 15,2 pontos.
@@ -246,6 +249,8 @@ Resultados: [primeira medida](resultados/volta-6/reenvio-resultado.md), [segunda
 | Instruções longas e muitas ferramentas | o Pi com 47 mil caracteres de instruções e 40 ferramentas a mais, contra o Pi limpo | nenhuma diferença que passe de uma execução em seis |
 | A regra de fechar a resposta com três opções | cadeia de 30 passos com a regra, com a regra reescrita e sem ela, dez sementes cada. Depois, a fila de registros com a regra e sem ela, 32 execuções de cada lado | 20 de 20 execuções da cadeia e 32 de 32 da fila, com a regra, foram até o fim sem mensagem de continuar. O lote da fila foi desenhado para outra pergunta, e zero em 32 ainda deixa caber, com 95% de confiança, uma taxa de até 9% por execução |
 | Chamada gerada e perdida no serviço | conta dos tokens de saída contra o que chegou no fio, em 1.854 respostas | a conta fecha: os tokens de saída que o serviço informa são compatíveis com o que chegou no fio |
+| Parada só pela Chat Completions | o ponto com 18 paradas plantadas no histórico, reenviado pelas duas APIs, cada uma com a sua conversa de base | pela Responses a resposta também veio sem chamada: em 63 de 100 reenvios sem os itens de raciocínio e em 24 de 100 com eles. As conversas de base das duas APIs são execuções diferentes da mesma tarefa |
+| O raciocínio gasta o limite de saída | o motivo de fim de cada resposta, em 11.359 respostas da Chat Completions | nenhuma terminou por limite de saída. A tarefa de saída longa única, prevista no plano, não rodou |
 
 Resultados: [contexto grande](resultados/volta-1/contexto-resultado.md), [três lotes depois do piloto](resultados/volta-1/lotes-seguintes-resultado.md), [primeira reamostragem](resultados/volta-1/reamostragem-01-resultado.md), [piloto](resultados/volta-1/piloto-resultado.md), [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md).
 
@@ -312,15 +317,71 @@ A camada do `S5-nano` local ainda não rodou.
 
 ## O que falta
 
-- Rodar o Pi inteiro, sem o resumo, nos outros níveis de raciocínio. A [segunda rodada da sétima volta](resultados/volta-7/niveis-2-resultado.md) mediu esses níveis por reenvio de pedidos gravados no esforço `high`, e o corpo do pedido por nível está conferido contra o servidor falso. As execuções inteiras do Pi contra a API foram só no esforço `high`.
-- Medir contra a API com o Pi mais novo. O kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md) contra o servidor falso, e todas as medidas contra a API são de pedidos do Pi 1.8.0. A seção do texto de sistema que nomeia o modelo foi [conferida por reenvio](resultados/volta-7/texto-de-sistema-resultado.md) no ponto mais medido, em duas rodadas. Na primeira, a soma dos dois modelos não mudou, um modelo caiu em piora e o outro foi no sentido contrário. Na [segunda](resultados/volta-7/texto-de-sistema-2-resultado.md), com a pergunta por modelo em nove outras conversas de cada um, a diferença não se confirmou. Falta uma execução inteira do Pi novo contra a API, e falta medir os ajustes do guia com a seção.
-- Medir a retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas.
-- Rodar o `S5-nano` local, onde dá para ver o texto bruto gerado e mudar a penalidade de presença.
-- Achar de onde vêm as primeiras paradas. O [lote principal da quinta volta](resultados/volta-5/horizonte-resultado.md) não confirmou a hipótese da regra das opções junto com a falta de horizonte: o modelo parou sem nada plantado em 2 de 64 execuções, e nenhuma das duas primeiras paradas tem a forma que a hipótese previa. Reenviados 200 vezes cada um, os pedidos dessas duas paradas não pararam de novo ([primeira medida da sexta volta](resultados/volta-6/reenvio-resultado.md)).
+A sétima volta fechou. A oitava, curta, mede o primeiro item abaixo e, se o crédito der, o segundo. Pela regra de parada do [plano](PLANO.md), a bancada só fica em observação depois disso. Cada pendência tem um estado, o experimento que viria a seguir, o que ele pede e o que o faria rodar. O desenho de cada experimento só fica fixo no pré-registro dele. Nenhuma tem data.
+
+- O Pi mais novo contra a API, com e sem a retomada, pelas duas APIs. Em investigação, e é o primeiro da oitava volta.
+  - O que se sabe: o kit foi [conferido com o Pi 1.11.0](resultados/volta-7/kit-pi-1.11-resultado.md) contra o servidor falso, e a seção do texto de sistema que nomeia o modelo foi conferida por reenvio em [duas rodadas](resultados/volta-7/texto-de-sistema-2-resultado.md). Todas as medidas contra a API são de pedidos do Pi 1.8.0. A retomada foi medida pela Chat Completions, e o guia recomenda a Responses: a combinação não foi medida contra a API.
+  - Próximo experimento: 60 execuções inteiras da cadeia de 30 passos, com paradas plantadas nos 18 primeiros, em cinco células de 12. Pela Chat Completions: sem a retomada com o Pi 1.8.0, sem a retomada com o Pi 1.11.0 e com a retomada no modo `obrigar` com o Pi 1.11.0. Pela Responses com o raciocínio devolvido e sem o resumo, com o Pi 1.11.0: sem a retomada e com ela.
+  - O que pede: crédito e a bancada livre. Na segunda volta, 36 execuções desse desenho, pela Chat Completions, custaram R$ 0,66. Na quinta, 24 execuções inteiras pela Responses, sem paradas plantadas, custaram R$ 0,53.
+  - Gatilho: já aconteceu, a versão nova do Pi saiu.
+
+- Os quatro casos do ponto P2 do kit no `S5-nano` da API. Em investigação, e é o segundo da oitava volta, se o crédito der.
+  - O que se sabe: os [casos do kit](kit/reenvio/casos/LEIA-ME.md) foram medidos no `S5` e no `S5-br-sp`. No `S5-nano` não foram.
+  - Próximo experimento: 400 reenvios, 50 de cada caso no `S5-nano` e 50 no `S5`, na mesma rodada. A metade do `S5` repete a medida de referência do kit, de 21 de dezembro.
+  - O que pede: crédito. No `S5`, 120 pedidos desses casos custam alguns centavos de real. No `S5-nano` o custo não foi medido.
+  - Gatilho: sobrar crédito depois da medida do Pi mais novo.
+  - O histórico dos casos foi gravado com o `S5`, e a penalidade de presença fixa do `S5-nano` é outra. A rodada não compara a capacidade dos modelos.
+
+- O texto que corrige pela Responses. Em investigação, fora da oitava volta.
+  - O que se sabe: o texto que corrige foi medido pela Chat Completions, numa conversa.
+  - Próximo experimento: 100 reenvios por condição no estado mais forte, pela Responses, em mais de uma conversa de base por modelo.
+  - O que pede: crédito. Na segunda rodada do texto de sistema, 1.200 reenvios desse ponto custaram R$ 1,03.
+  - Gatilho: a medida do primeiro item não fechar pela Responses, ou sobrar crédito depois dos dois primeiros.
+
+- O Pi inteiro, sem o resumo, nos outros níveis de esforço. Em investigação, sem pressa.
+  - O que se sabe: a [segunda rodada da sétima volta](resultados/volta-7/niveis-2-resultado.md) mediu `minimal`, `low`, `medium` e `xhigh` por reenvio de pedidos gravados no esforço `high`, e a recomendação vale neles. O corpo do pedido por nível está conferido contra o servidor falso. Execuções inteiras contra a API, só no `high`.
+  - Próximo experimento: o mesmo teste de integração da quinta volta, em cada nível: 24 execuções inteiras, metade com o resumo e metade sem ele, nos dois modelos. São 96 execuções nos quatro níveis.
+  - O que pede: crédito. As 24 execuções no `high` custaram R$ 0,53, e seriam quatro lotes desse tamanho.
+  - Gatilho: um relato de espera ou de parada com o Pi sem o resumo num desses níveis, ou uma mudança do modelo ou do Pi. É um teste de integração: nenhum problema em 12 execuções ainda admite que até cerca de um quarto delas tenha problema.
+
+- A espera de 30 segundos no `S5-br-sp`, em pedidos que já esperaram. Em investigação.
+  - O que se sabe: o contraste de 50 em 50 com o resumo pedido contra nenhum em 50 sem ele foi medido só em pedidos do `S5`. Na segunda rodada do texto de sistema, 61 das 71 respostas que esperaram foram do `S5-br-sp`.
+  - Próximo experimento: reenviar pedidos do `S5-br-sp` cuja resposta esperou, com o resumo e sem ele, como na [segunda medida da espera](resultados/volta-5/espera-resumo-2-resultado.md), que teve 200 pedidos.
+  - O que pede: pedidos gravados do `S5-br-sp` cuja resposta tenha esperado, e crédito. A segunda medida da espera custou R$ 0,12.
+  - Gatilho: haver esses pedidos nas execuções gravadas. Nesse caso pode rodar junto com os reenvios do `S5-nano`.
+
+- A retomada desde o começo da conversa, sem paradas plantadas, e em tarefas em que o anúncio tenha outras formas. Em investigação, parada por falta de tarefa.
+  - O que se sabe: a retomada foi medida com paradas plantadas, numa tarefa só.
+  - Próximo experimento: dezenas de execuções inteiras com a retomada e sem ela, numa tarefa em que o modelo pare sozinho.
+  - O que pede: uma tarefa que ainda não existe. Na fila de registros o modelo parou sozinho em 2 de 64 execuções, e com essa frequência um lote desse tamanho não mede a retomada. Pede também crédito: o lote de 64 execuções custou R$ 2,99.
+  - Gatilho: aparecer uma tarefa sintética em que o modelo pare sozinho com frequência. Sem a tarefa, não roda.
+
+- O `S5-nano` local. Em investigação, parada por três condições.
+  - O que se sabe: é a única camada do método que ainda não rodou. Nela dá para ver o texto bruto gerado e mudar a penalidade de presença, que nos modelos hospedados é fixa. É onde se decidem duas hipóteses do plano: se a parada aparece com a mesma taxa no modelo aberto e se a penalidade de presença pesa.
+  - Próximo experimento: os casos do kit com o histórico semeado, no modelo local, com a penalidade de presença em mais de um valor.
+  - O que pede: a origem e a licença do arquivo a baixar conferidas na fonte oficial, a palavra do autor e a máquina livre. Não pede crédito.
+  - Gatilho: as três condições juntas. O resultado descreveria aquele arquivo, naquela quantização e naquele motor, e não o serviço hospedado.
+
+- De onde vêm as primeiras paradas. Em investigação, sem experimento de retorno provável à vista.
+  - O que se sabe: uma parada isolada é rara, 3 em cerca de 5 mil respostas na cadeia de passos e 2 em 64 execuções na fila de registros. A hipótese da regra das opções junto com a falta de horizonte [não se confirmou](resultados/volta-5/horizonte-resultado.md). Reenviados 200 vezes cada um, os pedidos das duas primeiras paradas da fila não pararam de novo, o que ainda deixa caber uma taxa de até 1,9%.
+  - Por que não há próximo experimento: das três medidas da sexta volta, com perto de 200 reenvios por ponto, a segunda e a terceira não confirmaram o contraste que a primeira deu, e não há hipótese nova para pôr à prova. A sexta volta parou pela regra escrita antes da terceira medida.
+  - Gatilho: um pedido que pare de novo quando reenviado, vindo de um relato de uso ou de um lote futuro. Ou a Maritaca conferir, nos registros do servidor, os pedidos dessas paradas. Os identificadores ficam guardados e podem ser enviados em particular.
+
+### O que o plano previa e não foi feito
+
+- O nível `off` num perfil sem o mapa de níveis. Não foi medido e não está na fila. O perfil do kit leva o mapa, e com ele o nível desligado deu 0 tokens de raciocínio. Pela leitura do código do Pi e da documentação, sem o mapa o pedido sai sem o campo de esforço, e a referência da Maritaca diz que, omitido, ele vale `xhigh`.
+- Se o nível de esforço muda a taxa de parada. Entre `high` e `xhigh` não apareceu diferença que se sustente. Os outros níveis foram medidos só por reenvio de pedidos gravados no `high`, numa rodada desenhada para outra pergunta, e os números por nível ficam como descrição no [resultado](resultados/volta-7/niveis-2-resultado.md).
+- A fase da mensagem. A resposta da API veio sem o campo `phase`, no `S5` e no `S5-nano`. Mandar o campo na entrada não foi sondado. A outra parte do teste previsto, o formato de conversa do modelo aberto, fica com o `S5-nano` local.
+- As tarefas. Das tarefas do plano, o kit tem a cadeia de passos, a biblioteca em fases, a mesma mudança em 25 arquivos e a lista de operações, e ganhou a fila de registros. As duas tarefas com a especificação inteira à vista que rodaram foram resolvidas em poucas respostas e não serviram para medir paradas, e o trabalho passou às tarefas em que a informação chega aos poucos. O relatório a partir de documentos, o arquivo único longo e a depuração em série não foram feitos.
+- O modelo de controle e o segundo agente. O plano previa um modelo de controle de outro fornecedor, para dar contexto, e, se valesse, um segundo agente de código. Nenhum dos dois rodou. O plano dizia que a comparação dentro do mesmo modelo decide, e o efeito do histórico foi medido assim, com o mesmo pedido e só o histórico mudando. Nenhum dos dois está na fila.
+- As sondas. O [resultado de compatibilidade](resultados/volta-1/compatibilidade-resultado.md) marca como não testados a mensagem de estouro de contexto, a retenção longa do cache, a troca de modelo ou de API no meio da sessão e o efeito dos níveis baixos sobre as paradas. A versão do Pi, que ele também marca assim, foi olhada na sétima volta. Da lista de sondas do plano, ficaram sem resultado a entrada de imagem, o `previous_response_id` e os campos de amostragem pela Responses. Nenhuma está na fila.
+- As decisões do autor e as pastas. O envio dos relatos à Maritaca e o uso da retomada no dia a dia são decisões do autor. O plano previa pastas próprias para os achados e para o guia. O conteúdo delas está neste resumo, no [guia](GUIA-PI.md) e em [`resultados/`](resultados/volta-1/).
 
 ## Limites
 
 - As tarefas da bancada são sintéticas e mecânicas. O efeito do histórico foi medido em dois pontos de duas conversas e confirmado em execuções inteiras de uma tarefa.
+- Uma taxa medida por reenvio vale para a conversa de onde o pedido saiu, e não é a frequência de parada em conversas novas. No ponto mais medido, o pedido logo depois do passo 19 com 18 paradas plantadas, as medidas da terceira e da quinta volta, as dos níveis de esforço e a primeira rodada do texto de sistema partem de uma conversa de base só por modelo em cada condição. A [segunda rodada do texto de sistema](resultados/volta-7/texto-de-sistema-2-resultado.md) reenviou esse ponto, pela Responses, em nove outras conversas de cada modelo. Com o pedido como foi gravado, 30 vezes em cada conversa, a taxa de respostas sem chamada foi de 0 de 30 a 15 de 30 no `S5` e de 4 de 30 a 14 de 30 no `S5-br-sp`. Uma comparação feita dentro da mesma conversa, como o pedido com o resumo contra o mesmo pedido sem ele, vale para ela e não diz qual seria a taxa em outra. Uma diferença entre o `S5` e o `S5-br-sp` vista nessas medidas mistura o modelo com a conversa e, pela Responses, com a forma dela.
+- O reenvio mede uma resposta a um pedido gravado. Ele não diz como anda uma execução inteira.
 - As paradas plantadas no histórico foram escritas para o experimento. Nas execuções inteiras, as paradas seguintes são do próprio modelo.
 - Na bancada o modelo não tem terminal. O Pi roda com seis ferramentas: `read`, `write`, `edit`, `ls`, `grep` e `find`. No uso real o agente costuma ter um terminal, e parte do trabalho passa por ele.
 - Até 22 de dezembro as ferramentas de arquivo do Pi alcançavam o disco inteiro nas execuções da bancada. Em 3 das 260 execuções com o Pi o modelo saiu da pasta da tarefa, e em 2 delas leu o gabarito, depois de já ter resolvido a tarefa. Essas duas não contam para o critério da qualificação. Desde então o motor do Pi do kit carrega uma trava que barra essas chamadas antes de executar ([`kit/pi/LEIA-ME.md`](kit/pi/LEIA-ME.md), seção "Cerca"). Ela vale dentro do processo do Pi e não isola o sistema.
@@ -328,7 +389,7 @@ A camada do `S5-nano` local ainda não rodou.
 - Esse caminho traz também o nome desta investigação, e o modelo pode lê-lo. Os casos do kit levam um caminho neutro no lugar. Na primeira volta, as medidas com um e com outro não diferiram, e na [terceira medida](resultados/volta-6/reenvio-3-resultado.md) da sexta volta, num ponto da fila de registros, também não. Em execuções inteiras isso não foi medido.
 - A amostra de uso real que deu origem ao trabalho é pequena, de um dia num só ambiente.
 - No `S5` e no `S5-br-sp`, quem olha de fora vê o mesmo fluxo quando o modelo encerra o turno e quando o serviço encerra a resposta. Só a Maritaca confirma qual dos dois aconteceu, pelos registros do servidor.
-- O modelo pode mudar no servidor. Cada resultado leva data e hora.
+- O modelo pode mudar no servidor, e o Pi também muda. Cada resultado leva data e hora. Todas as medidas contra a API são de pedidos do Pi 1.8.0, e as taxas delas não valem para o Pi 1.9.1 em diante sem nova medida. A seção nova do texto de sistema foi conferida por reenvio num ponto, em duas rodadas, com o histórico gravado sem ela. Uma execução inteira do Pi novo contra a API não foi feita.
 
 ## Para a equipe da Maritaca
 

@@ -22,6 +22,8 @@ O problema que deu origem a tudo: numa tarefa longa, a resposta do modelo termin
 | (f) Manter o nível `off` no mapa de níveis | O nível desligado do Pi passa a mandar `none` | Com `none`, 0 tokens de raciocínio no `S5` e no `S5-nano` | Entre `high` e `xhigh` não apareceu diferença que se sustente nas paradas. O nível `max` do Pi só vale num modelo que tenha `max` no mapa |
 | (g) Cerca do kit | Chamadas das ferramentas de arquivo que saem da pasta de trabalho | Antes da trava, em 3 das 260 execuções com o Pi o modelo saiu da pasta da tarefa | Não cobre `bash` nem `powershell`, e não isola o sistema. Com o Pi 1.11.0, use o kit de 22 de dezembro em diante |
 
+As frações por reenvio desta tabela descrevem reenvios de pedidos gravados e valem para as conversas de onde esses pedidos saíram. Elas não dizem qual é a frequência de parada em conversas novas. No ponto mais medido, cada modelo parte de uma conversa de base só em cada condição. Nesse mesmo ponto, em nove outras conversas de cada modelo, a taxa de respostas sem chamada foi de 0 de 30 a 15 de 30 no `S5` e de 4 de 30 a 14 de 30 no `S5-br-sp` ([segunda rodada do texto de sistema](resultados/volta-7/texto-de-sistema-2-resultado.md)).
+
 ## (a) Falar com a Maritaca pela Responses
 
 O Pi fala com a Maritaca por uma de duas APIs: a Chat Completions e a Responses. Pela Chat Completions o raciocínio do `S5` não chega ao cliente. Pela Responses cada resposta traz um item de raciocínio cifrado, e o Pi devolve todos eles nos pedidos seguintes, sem código novo.
@@ -160,7 +162,7 @@ A cerca tinha um furo que só aparece com o Pi 1.11.0: um link que já exista de
 
 - As tarefas da bancada são sintéticas e mecânicas. A retomada e o raciocínio devolvido foram medidos numa tarefa só, com contexto pequeno, no Pi limpo.
 - As paradas plantadas no histórico foram escritas para o experimento. Na bancada o modelo não tem terminal. O Pi roda com seis ferramentas de arquivo.
-- O reenvio mede uma resposta. Ele não diz como anda uma execução inteira.
+- O reenvio mede uma resposta. Ele não diz como anda uma execução inteira. Cada taxa por reenvio vale para a conversa de onde o pedido saiu. No ponto mais medido, é uma conversa de base só por modelo em cada condição.
 - A retomada e o texto que corrige foram medidos pela Chat Completions. Quem segue o bloco (a) e passa para a Responses usa esses dois ajustes numa combinação que não foi medida contra a API.
 - O gatilho da retomada foi escrito olhando as paradas que a investigação já tinha visto. Em outro tipo de tarefa ele pode deixar passar paradas de outra forma ou agir onde não deve. `tool_choice: "required"` obriga uma chamada mesmo quando o certo seria responder.
 - Na medida do Pi sem o resumo, as execuções inteiras são um teste de integração: nenhum problema em 12 ainda admite que até cerca de um quarto das execuções tenha problema.
